@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -39,6 +42,9 @@ class PlaybackSection extends StatelessWidget {
     );
     final useDesktopPlayPlayApi = context.select<PreferencesProvider, bool>(
       (p) => p.prefs.useDesktopPlayPlayApi,
+    );
+    final stopPlaybackOnAppClose = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.stopPlaybackOnAppClose,
     );
     final smartShuffleInterval = context.select<PreferencesProvider, int>(
       (p) => p.prefs.smartShuffleInterval,
@@ -104,6 +110,19 @@ class PlaybackSection extends StatelessWidget {
             auth: playPlayAuth,
             source: playPlaySource,
             isZh: isZh,
+          ),
+        if (!kIsWeb && Platform.isAndroid)
+          SettingsSwitchTile(
+            title: isZh
+                ? '关闭应用时停止播放'
+                : 'Stop playback when app is closed',
+            subtitle: isZh
+                ? '从最近任务划掉应用时停止播放并清除通知；按主屏幕键切到后台仍会继续播放。'
+                : 'Pause music and dismiss the notification when swiped away from Recents. Minimizing with Home still plays in the background.',
+            value: stopPlaybackOnAppClose,
+            onChanged: (v) => preferences.update(
+              preferences.prefs.copyWith(stopPlaybackOnAppClose: v),
+            ),
           ),
         SettingsSwitchTile(
           title: l10n.settingsCanvas,

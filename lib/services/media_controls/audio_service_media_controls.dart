@@ -26,12 +26,15 @@ class AudioServiceMediaControls implements SystemMediaControls {
 
   static Future<AudioServiceMediaControls> init({
     ArtworkFileResolver? artworkFile,
+    bool Function()? shouldStopOnTaskRemoved,
   }) async {
     final handler = await AudioService.init(
-      builder: FlutifyAudioHandler.new,
+      builder: () => FlutifyAudioHandler(
+        shouldStopOnTaskRemoved: shouldStopOnTaskRemoved,
+      ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.flutify.music.flutify_plus.playback',
-        androidNotificationChannelName: '播放',
+        androidNotificationChannelName: 'Flutify+ Playback',
         androidNotificationIcon: 'drawable/ic_stat_music',
         // Allow swiping the notification away and leaving the foreground
         // service while paused
@@ -43,6 +46,11 @@ class AudioServiceMediaControls implements SystemMediaControls {
     );
     return AudioServiceMediaControls._(handler, artworkFile);
   }
+
+  /// Callback invoked when the user swipes the app away from Android Recents
+  /// (and `shouldStopOnTaskRemoved` does not return false).
+  set onTaskRemovedAction(Future<void> Function()? handler) =>
+      _handler.onTaskRemovedAction = handler;
 
   @override
   Stream<MediaControlEvent> get events => _handler.events.stream;
@@ -93,6 +101,10 @@ class AudioServiceMediaControls implements SystemMediaControls {
 
   @override
   Future<void> setPlayback(MediaPlaybackInfo info) async {
+    if (_handler.stoppedByTaskRemoved) {
+      if (!info.playing) return;
+      _handler.clearStoppedByTaskRemoved();
+    }
     _handler.playbackState.add(
       PlaybackState(
         controls: [
@@ -140,10 +152,32 @@ class FlutifyAudioHandler extends BaseAudioHandler with SeekHandler {
   final StreamController<MediaControlEvent> events =
       StreamController.broadcast();
 
+  /// Returns false to keep background playback alive when swiped away from
+  /// Recents. Null defaults to stopping playback.
+  bool Function()? shouldStopOnTaskRemoved;
+
+  /// Invoked when stopping due to task removal (e.g. pause local playback and
+  /// flush session state to disk).
+  Future<void> Function()? onTaskRemovedAction;
+
+  bool _stoppedByTaskRemoved = false;
+
+  FlutifyAudioHandler({
+    this.shouldStopOnTaskRemoved,
+    this.onTaskRemovedAction,
+  });
+
+  bool get stoppedByTaskRemoved => _stoppedByTaskRemoved;
+
+  void clearStoppedByTaskRemoved() => _stoppedByTaskRemoved = false;
+
   void _button(MediaButton b) => events.add(MediaButtonEvent(b));
 
   @override
-  Future<void> play() async => _button(MediaButton.play);
+  Future<void> play() async {
+    _stoppedByTaskRemoved = false;
+    _button(MediaButton.play);
+  }
 
   @override
   Future<void> pause() async => _button(MediaButton.pause);
@@ -160,4 +194,28 @@ class FlutifyAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> seek(Duration position) async =>
       events.add(MediaSeekEvent(position));
+
+  @override
+  Future<void> onTaskRemoved() async {
+    if (shouldStopOnTaskRemoved?.call() == false) {
+      return super.onTaskRemoved();
+    }
+    _stoppedByTaskRemoved = true;
+    if (onTaskRemovedAction != null) {
+      try {
+        await onTaskRemovedAction!();
+      } catch (_) {}
+    } else {
+      _button(MediaButton.stop);
+      await Future<void>.delayed(Duration.zero);
+    }
+    playbackState.add(
+      PlaybackState(
+        processingState: AudioProcessingState.idle,
+        playing: false,
+      ),
+    );
+    await super.stop();
+    await super.onTaskRemoved();
+  }
 }

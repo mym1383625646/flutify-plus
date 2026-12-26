@@ -31,6 +31,7 @@ import '../services/lyrics/lyrics_resolver.dart';
 import '../services/lyrics/netease_translation_source.dart';
 import '../services/lyrics/qq_translation_source.dart';
 import '../services/lyrics/smart_lyrics_cache.dart';
+import '../services/media_controls/audio_service_media_controls.dart';
 import '../services/media_controls/connect_media_source.dart';
 import '../services/media_controls/media_controls_sync.dart';
 import '../services/media_controls/system_media_controls.dart';
@@ -102,6 +103,10 @@ class FlutifyApp extends StatelessWidget {
   /// does not register with the system.
   final SystemMediaControls? mediaControls;
 
+  /// Android / iOS audio_service handle, used to wire task-removal cleanup
+  /// directly to local playback without affecting remote Connect devices.
+  final AudioServiceMediaControls? audioServiceControls;
+
   /// Network proxy policy. When null, settings only show the mode and do not
   /// probe the system proxy.
   final NetworkProxy? networkProxy;
@@ -172,6 +177,7 @@ class FlutifyApp extends StatelessWidget {
     this.offlineAudioStore,
     this.playbackSessionStore,
     this.mediaControls,
+    this.audioServiceControls,
     this.networkProxy,
     this.audioCacheLocation,
     this.amllLyrics,
@@ -219,6 +225,10 @@ class FlutifyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (ctx) {
             final playback = _createPlayback(ctx);
+            audioServiceControls?.onTaskRemovedAction = () async {
+              await playback.pause();
+              await playback.flushSession();
+            };
             final controls = mediaControls;
             if (controls != null) {
               mediaSync = MediaControlsSync(

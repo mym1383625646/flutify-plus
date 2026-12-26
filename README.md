@@ -39,6 +39,8 @@ Built directly on top of [`is-hp-is-mad/Flutify`](https://github.com/is-hp-is-ma
   - Streaming fallback (`fallback.open`) when PlayPlay falls back to Widevine.
 - **📋 Add-to-Playlist Fix**
   - Fixed Android `⋮` menu only listing local device playlists: it now shows your **Spotify account playlists** immediately and falls back to `spclient` `playlist/v2/.../changes` when Pathfinder mutations fail.
+- **⏹️ Stop Playback on App Close (Android)**
+  - Swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under **Settings → Playback → Stop playback when app is closed**; minimizing with Home still plays in the background).
 - **🌐 English Default UI**
   - Defaults to **English (`en`)** out of the box (including Android app/widget strings), while keeping Chinese and Japanese available in Settings.
 

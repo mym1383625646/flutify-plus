@@ -264,6 +264,11 @@ class AppPreferences {
   /// playback path after explicit ban-risk confirmation in Settings.
   final bool useDesktopPlayPlayApi;
 
+  /// Android: pause local playback and dismiss the notification when the app
+  /// is swiped away from Recents. Minimizing with Home still plays in the
+  /// background.
+  final bool stopPlaybackOnAppClose;
+
   /// Number of original playlist tracks played between smart-shuffle
   /// recommendations (clamped to [minSmartShuffleInterval]..[maxSmartShuffleInterval]).
   final int smartShuffleInterval;
@@ -327,6 +332,7 @@ class AppPreferences {
     this.closeToTray = false,
     this.superScreen = SuperScreenSettings.defaults,
     this.useDesktopPlayPlayApi = false,
+    this.stopPlaybackOnAppClose = true,
     this.smartShuffleInterval = defaultSmartShuffleInterval,
   });
 
@@ -413,6 +419,7 @@ class AppPreferences {
     bool? closeToTray,
     SuperScreenSettings? superScreen,
     bool? useDesktopPlayPlayApi,
+    bool? stopPlaybackOnAppClose,
     int? smartShuffleInterval,
   }) {
     return AppPreferences(
@@ -505,6 +512,8 @@ class AppPreferences {
       superScreen: superScreen ?? this.superScreen,
       useDesktopPlayPlayApi:
           useDesktopPlayPlayApi ?? this.useDesktopPlayPlayApi,
+      stopPlaybackOnAppClose:
+          stopPlaybackOnAppClose ?? this.stopPlaybackOnAppClose,
       smartShuffleInterval: smartShuffleInterval != null
           ? smartShuffleInterval.clamp(
               minSmartShuffleInterval,
@@ -574,6 +583,7 @@ class AppPreferences {
     'closeToTray': closeToTray,
     'superScreen': superScreen.toJson(),
     'useDesktopPlayPlayApi': useDesktopPlayPlayApi,
+    'stopPlaybackOnAppClose': stopPlaybackOnAppClose,
     'smartShuffleInterval': smartShuffleInterval,
   };
 
@@ -784,6 +794,10 @@ class AppPreferences {
         json['useDesktopPlayPlayApi'],
         d.useDesktopPlayPlayApi,
       ),
+      stopPlaybackOnAppClose: flag(
+        json['stopPlaybackOnAppClose'],
+        d.stopPlaybackOnAppClose,
+      ),
       smartShuffleInterval: json['smartShuffleInterval'] is int
           ? (json['smartShuffleInterval'] as int).clamp(
               minSmartShuffleInterval,
@@ -878,6 +892,7 @@ class AppPreferences {
       other.closeToTray == closeToTray &&
       other.superScreen == superScreen &&
       other.useDesktopPlayPlayApi == useDesktopPlayPlayApi &&
+      other.stopPlaybackOnAppClose == stopPlaybackOnAppClose &&
       other.smartShuffleInterval == smartShuffleInterval;
 
   @override
@@ -942,6 +957,7 @@ class AppPreferences {
     closeToTray,
     superScreen,
     useDesktopPlayPlayApi,
+    stopPlaybackOnAppClose,
     smartShuffleInterval,
   ]);
 }

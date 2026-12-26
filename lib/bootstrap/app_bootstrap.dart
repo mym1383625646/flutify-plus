@@ -50,6 +50,7 @@ import '../services/lyrics/netease_translation_source.dart';
 import '../services/lyrics/qq_music_client.dart';
 import '../services/lyrics/qq_translation_source.dart';
 import '../services/lyrics/smart_lyrics_cache.dart';
+import '../services/media_controls/audio_service_media_controls.dart';
 import '../services/media_controls/multi_media_controls.dart';
 import '../services/media_controls/system_media_controls.dart';
 import '../services/network/network_proxy.dart';
@@ -311,6 +312,9 @@ Future<Widget> initializeFlutifyApp(
   reportStage('Connecting system media controls');
   final systemControls = await SystemMediaControls.create(
     artworkFile: (url) async => (await artworkCache.getSingleFile(url)).path,
+    shouldStopOnTaskRemoved: () => AppPreferences.decode(
+      storageService.preferences.preferencesJson,
+    ).stopPlaybackOnAppClose,
   );
   final taskbarLyrics = Platform.isWindows
       ? TaskbarLyricsControls(MethodChannelTaskbarLyrics())
@@ -455,6 +459,9 @@ Future<Widget> initializeFlutifyApp(
     offlineAudioStore: offlineAudioStore,
     playbackSessionStore: sessionStore,
     mediaControls: mediaControls,
+    audioServiceControls: systemControls is AudioServiceMediaControls
+        ? systemControls
+        : null,
     networkProxy: NetworkProxy.instance,
     audioCacheLocation: audioCacheLocation,
     amllLyrics: amllLyrics,

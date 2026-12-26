@@ -81,6 +81,9 @@ jobs:
       - name: Static analysis
         run: flutter analyze --no-fatal-infos lib test
 
+      - name: Run media controls unit tests
+        run: flutter test test/audio_service_media_controls_test.dart
+
       - name: Configure release signing key
         env:
           SECRET_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -160,6 +163,7 @@ jobs:
           - **Smart Shuffle ✨**: 3-state shuffle (`Off → Normal → Smart ✨`), Spotify radio-based recommendation interleaving, queue ✨ badges with swipe-to-dismiss, and configurable interval (`2–5` tracks).
           - **PlayPlay v5 Android fixes**: clean `http.Client` for DPoP auth, OAuth consent auto-approve fix, streaming EME fallback, and 1-tap `Authorize Desktop PlayPlay` in Settings.
           - **Add-to-Playlist fix**: Spotify account playlists now appear immediately in the Android `⋮` menu with `spclient` fallback.
+          - **Stop playback on app close (Android)**: swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under Settings → Playback → Stop playback when app is closed; minimizing with Home still plays in the background).
           - **English default UI**: defaults to `en` (Dart & Android strings).
 
           ### Build Info

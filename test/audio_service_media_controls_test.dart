@@ -202,4 +202,84 @@ void main() {
     expect(handler.mediaItem.value!.artUri, Uri.file('/tmp/new.jpg'));
     controls.dispose();
   });
+
+  test('onTaskRemoved pauses playback, transitions to idle, ignores non-playing updates, and resumes cleanly', () async {
+    const a = SampleCatalog.track1;
+    const b = SampleCatalog.track2;
+    var flushed = false;
+    final controls = AudioServiceMediaControls.withHandler(handler);
+    handler.shouldStopOnTaskRemoved = () => true;
+    handler.onTaskRemovedAction = () async {
+      await playback.pause();
+      flushed = true;
+    };
+
+    await playback.playTrack(a, contextQueue: [a, b]);
+    audio.stateController.add(PlayerState(true, ProcessingState.ready));
+    expect(audio.isPlaying, isTrue);
+    expect(handler.playbackState.value.playing, isTrue);
+
+    await handler.onTaskRemoved();
+    expect(flushed, isTrue);
+    expect(audio.isPlaying, isFalse);
+    expect(handler.stoppedByTaskRemoved, isTrue);
+    expect(handler.playbackState.value.playing, isFalse);
+    expect(
+      handler.playbackState.value.processingState,
+      service.AudioProcessingState.idle,
+    );
+
+    // Stray non-playing updates must not revive the foreground notification.
+    await controls.setPlayback(
+      const MediaPlaybackInfo(
+        playing: false,
+        buffering: false,
+        position: Duration(seconds: 5),
+        canNext: true,
+        canPrevious: true,
+      ),
+    );
+    expect(
+      handler.playbackState.value.processingState,
+      service.AudioProcessingState.idle,
+    );
+    expect(handler.playbackState.value.playing, isFalse);
+
+    // Resuming playback clears the guard and publishes ready + playing.
+    await controls.setPlayback(
+      const MediaPlaybackInfo(
+        playing: true,
+        buffering: false,
+        position: Duration(seconds: 5),
+        canNext: true,
+        canPrevious: true,
+      ),
+    );
+    expect(handler.stoppedByTaskRemoved, isFalse);
+    expect(handler.playbackState.value.playing, isTrue);
+    expect(
+      handler.playbackState.value.processingState,
+      service.AudioProcessingState.ready,
+    );
+  });
+
+  test('onTaskRemoved keeps playback running when stop-on-close is disabled', () async {
+    const a = SampleCatalog.track1;
+    const b = SampleCatalog.track2;
+    handler.shouldStopOnTaskRemoved = () => false;
+
+    await playback.playTrack(a, contextQueue: [a, b]);
+    audio.stateController.add(PlayerState(true, ProcessingState.ready));
+    expect(audio.isPlaying, isTrue);
+    expect(handler.playbackState.value.playing, isTrue);
+
+    await handler.onTaskRemoved();
+    expect(audio.isPlaying, isTrue);
+    expect(handler.stoppedByTaskRemoved, isFalse);
+    expect(handler.playbackState.value.playing, isTrue);
+    expect(
+      handler.playbackState.value.processingState,
+      service.AudioProcessingState.ready,
+    );
+  });
 }
