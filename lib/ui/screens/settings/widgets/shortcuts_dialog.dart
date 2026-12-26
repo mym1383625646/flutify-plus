@@ -68,6 +68,7 @@ class ShortcutsDialog extends StatefulWidget {
         TrackAction.addToPlaylist => l10n.trackAddToPlaylist,
         TrackAction.like => l10n.likeAdd,
         TrackAction.queue => l10n.trackAddToQueue,
+        TrackAction.download => l10n.trackDownload,
         TrackAction.sleepTimer => l10n.sleepTimer,
         TrackAction.artist => l10n.trackGoToArtist(1),
         TrackAction.album => l10n.trackGoToAlbum,

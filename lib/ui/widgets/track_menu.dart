@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../models/editable_playlist.dart';
 import '../../models/share_target.dart';
 import '../../models/track.dart';
+import '../../providers/downloads_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
 import '../../providers/sleep_timer_provider.dart';
@@ -33,6 +34,7 @@ enum TrackAction {
     'Alt+Shift+B',
   ),
   queue(SingleActivator(LogicalKeyboardKey.keyQ), 'Q'),
+  download(null, null),
   sleepTimer(null, null),
   artist(SingleActivator(LogicalKeyboardKey.keyA, alt: true), 'Alt+A'),
   album(SingleActivator(LogicalKeyboardKey.keyA), 'A'),
@@ -119,6 +121,8 @@ class TrackMenu {
           track.album!.id.isNotEmpty &&
           !TrackMenuScope.hidesNavigation(context),
     TrackAction.share => ShareTarget.track(track).isShareable,
+    TrackAction.download =>
+      track.id.isNotEmpty && context.read<DownloadsProvider?>() != null,
     TrackAction.sleepTimer => context.read<SleepTimerProvider?>() != null,
     _ => true,
   };
@@ -131,6 +135,9 @@ class TrackMenu {
   ) async {
     final l10n = context.l10n;
     final liked = context.read<LibraryProvider>().isLiked(track.id);
+    final downloads = context.read<DownloadsProvider?>();
+    final isDownloaded = downloads?.isDownloaded(track.id) ?? false;
+    final isDownloading = downloads?.isDownloading(track.id) ?? false;
     final timerOn = context.read<SleepTimerProvider?>()?.active ?? false;
     final primary = Theme.of(context).colorScheme.primary;
     const connectId = '\u0000connect';
@@ -169,6 +176,15 @@ class TrackMenu {
         color: liked ? primary : null,
       ),
       item(TrackAction.queue, Icons.queue_music_rounded, l10n.trackAddToQueue),
+      if (has(TrackAction.download) && !isDownloading)
+        item(
+          TrackAction.download,
+          isDownloaded
+              ? Icons.download_done_rounded
+              : Icons.download_for_offline_outlined,
+          isDownloaded ? l10n.trackDownloadedRemove : l10n.trackDownload,
+          color: isDownloaded ? primary : null,
+        ),
       if (has(TrackAction.sleepTimer))
         item(
           TrackAction.sleepTimer,
@@ -221,6 +237,9 @@ class TrackMenu {
   ) async {
     final l10n = context.l10n;
     final liked = context.read<LibraryProvider>().isLiked(track.id);
+    final downloads = context.read<DownloadsProvider?>();
+    final isDownloaded = downloads?.isDownloaded(track.id) ?? false;
+    final isDownloading = downloads?.isDownloading(track.id) ?? false;
     final timerOn = context.read<SleepTimerProvider?>()?.active ?? false;
     final primary = Theme.of(context).colorScheme.primary;
     const connectId = '\u0000connect';
@@ -301,6 +320,15 @@ class TrackMenu {
         l10n.trackAddToQueue,
         subtitle: track.name,
       ),
+      if (has(TrackAction.download) && !isDownloading)
+        MobileMenu.item(
+          TrackAction.download,
+          isDownloaded
+              ? Icons.download_done_rounded
+              : Icons.download_for_offline_outlined,
+          isDownloaded ? l10n.trackDownloadedRemove : l10n.trackDownload,
+          iconColor: isDownloaded ? primary : null,
+        ),
       MobileMenu.item(
         TrackAction.radio,
         Icons.sensors_rounded,
@@ -378,6 +406,10 @@ class TrackMenu {
   ) async {
     final l10n = context.l10n;
     final library = context.read<LibraryProvider>();
+    final downloads = context.read<DownloadsProvider?>();
+    final isDownloaded = downloads?.isDownloaded(track.id) ?? false;
+    final isDownloading = downloads?.isDownloading(track.id) ?? false;
+    final accountPlaylists = library.fallbackEditablePlaylists(track);
     final liked = library.isLiked(track.id);
     final timerOn = context.read<SleepTimerProvider?>()?.active ?? false;
     final primary = Theme.of(context).colorScheme.primary;
@@ -423,6 +455,15 @@ class TrackMenu {
           l10n.trackAddToQueue,
           subtitle: track.name,
         ),
+        if (has(TrackAction.download) && !isDownloading)
+          MobileMenu.item(
+            TrackAction.download,
+            isDownloaded
+                ? Icons.download_done_rounded
+                : Icons.download_for_offline_outlined,
+            isDownloaded ? l10n.trackDownloadedRemove : l10n.trackDownload,
+            iconColor: isDownloaded ? primary : null,
+          ),
         MobileMenu.item(
           TrackAction.radio,
           Icons.sensors_rounded,
@@ -496,6 +537,24 @@ class TrackMenu {
                       ? primary
                       : null,
                 ),
+            if (accountPlaylists.isNotEmpty) MobileMenu.divider,
+            for (final playlist in accountPlaylists)
+              if (hyper)
+                MobileMenu.item<Object>(
+                  _AccountPlaylistPick(playlist),
+                  Icons.queue_music_rounded,
+                  playlist.name,
+                  selected: playlist.containsTrack,
+                )
+              else
+                MobileMenu.item<Object>(
+                  _AccountPlaylistPick(playlist),
+                  playlist.containsTrack
+                      ? Icons.check_circle_rounded
+                      : Icons.queue_music_rounded,
+                  playlist.name,
+                  iconColor: playlist.containsTrack ? primary : null,
+                ),
           ],
         ),
         if (multipleArtists)
@@ -520,6 +579,8 @@ class TrackMenu {
         AppRoutes.openArtist(context, track.artists[index]);
       case _PlaylistPick(:final id):
         await _addPicked(context, track, id == createId.id ? null : id);
+      case _AccountPlaylistPick(:final playlist):
+        await addToAccountPlaylist(context, library, playlist, track);
       case TrackAction():
         await perform(context, track, action);
     }
@@ -549,6 +610,44 @@ class TrackMenu {
       case TrackAction.queue:
         context.read<PlaybackProvider>().addToQueue(track);
         _toast(context, l10n.toastAddedToQueue, Icons.queue_music_rounded);
+      case TrackAction.download:
+        final downloads = context.read<DownloadsProvider?>();
+        if (downloads == null) return;
+        if (downloads.isDownloaded(track.id)) {
+          await downloads.removeDownload(track.id);
+          if (context.mounted) {
+            _toast(
+              context,
+              l10n.toastDownloadRemoved,
+              Icons.delete_outline_rounded,
+            );
+          }
+        } else {
+          final status = downloads.enqueueDownload(track);
+          if (!context.mounted) return;
+          switch (status) {
+            case DownloadActionStatus.started:
+              _toast(
+                context,
+                l10n.toastDownloadStarted,
+                Icons.download_rounded,
+              );
+            case DownloadActionStatus.alreadyDownloaded:
+              _toast(
+                context,
+                l10n.toastDownloadAlreadyExists,
+                Icons.download_done_rounded,
+              );
+            case DownloadActionStatus.needsAuth:
+            case DownloadActionStatus.unavailable:
+              AppToast.show(
+                context,
+                l10n.toastDownloadNeedsAuth,
+                icon: Icons.warning_amber_rounded,
+                tone: ToastTone.warning,
+              );
+          }
+        }
       case TrackAction.sleepTimer:
         await SleepTimerMenu.show(context, position: anchor);
       case TrackAction.album:
@@ -771,6 +870,20 @@ class _PlaylistPick {
 
   @override
   int get hashCode => id.hashCode;
+}
+
+/// An account playlist picked in the morphing menu's second level.
+class _AccountPlaylistPick {
+  const _AccountPlaylistPick(this.playlist);
+
+  final EditablePlaylist playlist;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _AccountPlaylistPick && other.playlist.uri == playlist.uri;
+
+  @override
+  int get hashCode => playlist.uri.hashCode;
 }
 
 /// The artist picked in the morphing menu's second level (for multiple

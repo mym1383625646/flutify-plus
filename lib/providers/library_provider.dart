@@ -335,20 +335,53 @@ class LibraryProvider extends ChangeNotifier implements BackupLibraryPort {
     notifyListeners();
   }
 
+  /// Editable account playlists derived from already-loaded [_remotePlaylists]
+  /// (excluding Spotify editorial/algorithmic playlists). Used as an instant
+  /// list in the Android `⋮` menu and as a fallback when Pathfinder
+  /// `editablePlaylists` returns empty or fails.
+  List<EditablePlaylist> fallbackEditablePlaylists(SpotifyTrack track) {
+    final result = <EditablePlaylist>[];
+    final seen = <String>{};
+    for (final p in _remotePlaylists) {
+      if (isOwnPlaylist(p.id)) continue;
+      final owner = p.ownerName.trim().toLowerCase();
+      if (owner == 'spotify' || p.id.startsWith('37i9dQZF')) continue;
+      final uri = p.uri.isNotEmpty
+          ? p.uri
+          : (p.id.isNotEmpty ? 'spotify:playlist:${p.id}' : '');
+      if (uri.isEmpty || !seen.add(uri)) continue;
+      result.add(
+        EditablePlaylist(
+          uri: uri,
+          name: p.name,
+          coverUrl: p.coverUrl,
+          containsTrack:
+              track.id.isNotEmpty && p.tracks.any((t) => t.id == track.id),
+        ),
+      );
+    }
+    return result;
+  }
+
   /// Account playlists that [track] can be added to (for the "Add to
-  /// playlist" menu). Empty when signed out or when reading failed; the menu
-  /// still lists local playlists as usual.
+  /// playlist" menu). Falls back to [fallbackEditablePlaylists] when the
+  /// server query fails or returns empty.
   Future<List<EditablePlaylist>> editablePlaylistsFor(
     SpotifyTrack track,
   ) async {
     final source = _source;
-    if (source == null || !source.isSignedIn) return const [];
-    try {
-      return await source.fetchEditablePlaylists(track);
-    } catch (e) {
-      debugPrint('[library] 读取可添加的歌单失败：$e');
-      return const [];
+    if (source != null && source.isSignedIn) {
+      try {
+        final remote = await source.fetchEditablePlaylists(track);
+        if (remote.isNotEmpty) return remote;
+      } catch (e) {
+        debugPrint('[library] 读取可添加的歌单失败：$e');
+      }
     }
+    if (_isLoading) {
+      await whenLoaded().timeout(const Duration(seconds: 3), onTimeout: () {});
+    }
+    return fallbackEditablePlaylists(track);
   }
 
   /// Adds [track] to the account playlist [playlist]; returns whether it

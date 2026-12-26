@@ -144,15 +144,31 @@ jobs:
           path: FlutifyPlus-android-arm64-v8a.apk
           retention-days: 30
 
-      - name: Publish GitHub Release (plus-latest)
-        continue-on-error: true
+      - name: Publish public Pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view plus-latest >/dev/null 2>&1; then
-            gh release upload plus-latest FlutifyPlus-android-arm64-v8a.apk --clobber
-          else
-            gh release create plus-latest FlutifyPlus-android-arm64-v8a.apk \
-              --title "Flutify+ Android (arm64-v8a)" \
-              --notes "Side-by-side build (com.flutify.music.flutify_plus) with offline cache play, permanent downloads, and Smart Shuffle."
-          fi
+          TAG="v1.0.${{ github.run_number }}-plus-pre"
+          SHA256=$(sha256sum FlutifyPlus-android-arm64-v8a.apk | awk '{print $1}')
+          cat <<EOF > release_notes.md
+          > **Pre-release** build of **Flutify+** (`com.flutify.music.flutify_plus`, Android `arm64-v8a`), installable side-by-side with official [Flutify](https://github.com/is-hp-is-mad/Flutify).
+
+          ### Added Features & Fixes
+          - **Side-by-side Android install**: separate package ID (`com.flutify.music.flutify_plus`), name (`Flutify+`), notification channel, and release signing.
+          - **Offline Cache Play**: PlayPlay v5 `.ogg` tracks are indexed automatically with full metadata and play offline before network/region checks.
+          - **Permanent In-App Downloads**: isolated `offline_downloads/` folder (immune to LRU cache eviction), track `⋮` menu & playlist download-all actions, progress badges, `Library → Downloads & Cache` screen, and Storage controls.
+          - **Smart Shuffle ✨**: 3-state shuffle (`Off → Normal → Smart ✨`), Spotify radio-based recommendation interleaving, queue ✨ badges with swipe-to-dismiss, and configurable interval (`2–5` tracks).
+          - **PlayPlay v5 Android fixes**: clean `http.Client` for DPoP auth, OAuth consent auto-approve fix, streaming EME fallback, and 1-tap `Authorize Desktop PlayPlay` in Settings.
+          - **Add-to-Playlist fix**: Spotify account playlists now appear immediately in the Android `⋮` menu with `spclient` fallback.
+          - **English default UI**: defaults to `en` (Dart & Android strings).
+
+          ### Build Info
+          - **File**: `FlutifyPlus-android-arm64-v8a.apk`
+          - **SHA-256**: `$SHA256`
+          - **Commit**: `${{ github.sha }}`
+          EOF
+          gh release create "$TAG" FlutifyPlus-android-arm64-v8a.apk \
+            --prerelease \
+            --title "Flutify+ v1.0.${{ github.run_number }} (Android arm64-v8a Pre-release)" \
+            --notes-file release_notes.md
+          rm -f release_notes.md

@@ -34,7 +34,7 @@ class AppLocale {
     AppLanguage.ja => const Locale('ja'),
   };
 
-  static String _spotifyLanguage = 'zh-CN';
+  static String _spotifyLanguage = 'en';
 
   /// Accept-Language for Spotify requests: zh-CN Simplified, zh-TW
   /// Traditional, en English, ja Japanese.
@@ -58,9 +58,10 @@ class AppLocale {
     return true;
   }
 
-  /// All supported languages (matching the generated AppLocalizations); zh
-  /// comes first, so Chinese is the fallback when no system language matches.
+  /// All supported languages (matching the generated AppLocalizations); en
+  /// comes first, so English is the fallback when no system language matches.
   static const List<Locale> supportedLocales = [
+    Locale('en'),
     Locale('zh'),
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
@@ -79,7 +80,6 @@ class AppLocale {
       scriptCode: 'Hant',
       countryCode: 'MO',
     ),
-    Locale('en'),
     Locale('ja'),
   ];
 

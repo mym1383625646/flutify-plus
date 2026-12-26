@@ -352,18 +352,69 @@ class DesktopLibrarySource implements LibrarySource {
         LibraryErrorKind.notSignedIn,
       );
     }
+    final trackUri = _uri(track.uri, 'track', track.id);
+    Object? primaryError;
     try {
-      await _data.addToPlaylist(playlistUri, [
-        _uri(track.uri, 'track', track.id),
-      ]);
+      await _data.addToPlaylist(playlistUri, [trackUri]);
+      return;
     } catch (e) {
-      throw LibrarySourceException(
-        '添加到歌单失败：$e',
-        null,
-        LibraryErrorKind.writeFailed,
-        '$e',
-      );
+      primaryError = e;
     }
+    // Fallback to spclient playlist/v2 ListChanges when Pathfinder fails
+    // (e.g. rotated persisted query hash).
+    final playlistId = playlistUri.split(':').last;
+    if (playlistId.isNotEmpty) {
+      try {
+        final res = await _client.post(
+          Uri.parse('$_spclient/playlist/v2/playlist/$playlistId/changes'),
+          headers: {
+            ...await _headers(),
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({
+            'deltas': [
+              {
+                'ops': [
+                  {
+                    'kind': 'ADD',
+                    'add': {
+                      'addLast': true,
+                      'items': [_rootlistItem(trackUri)],
+                    },
+                  },
+                ],
+                'info': _changeInfo,
+              },
+            ],
+          }),
+        );
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          return;
+        }
+        throw LibrarySourceException(
+          '添加到歌单失败',
+          res.statusCode,
+          LibraryErrorKind.writeFailed,
+          httpErrorDetail(res),
+        );
+      } on LibrarySourceException {
+        rethrow;
+      } catch (e) {
+        throw LibrarySourceException(
+          '添加到歌单失败：$e',
+          null,
+          LibraryErrorKind.writeFailed,
+          '$e',
+        );
+      }
+    }
+    throw LibrarySourceException(
+      '添加到歌单失败：$primaryError',
+      null,
+      LibraryErrorKind.writeFailed,
+      '$primaryError',
+    );
   }
 
   @override

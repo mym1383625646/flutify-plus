@@ -269,7 +269,7 @@ class AppPreferences {
   final int smartShuffleInterval;
 
   const AppPreferences({
-    this.language = AppLanguage.zh,
+    this.language = AppLanguage.en,
     this.lyricsScale = 1.0,
     this.lyricsAlign = LyricsAlign.left,
     this.lyricsFocusPosition = 0.16,
