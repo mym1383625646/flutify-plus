@@ -1,0 +1,103 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/platform/flutify_platform.dart';
+import 'audio_service_media_controls.dart';
+import 'macos_media_controls.dart';
+import 'ohos_media_controls.dart';
+import 'windows_media_controls.dart';
+
+/// Track info handed to the system for display.
+class MediaTrackInfo {
+  final String id;
+  final String title;
+  final String artist;
+  final String album;
+  final String artUrl;
+  final Duration duration;
+
+  const MediaTrackInfo({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.artUrl,
+    required this.duration,
+  });
+}
+
+/// Playback state handed to the system.
+class MediaPlaybackInfo {
+  final bool playing;
+  final bool buffering;
+  final Duration position;
+  final bool canNext;
+  final bool canPrevious;
+
+  const MediaPlaybackInfo({
+    required this.playing,
+    required this.buffering,
+    required this.position,
+    required this.canNext,
+    required this.canPrevious,
+  });
+}
+
+/// Actions sent by the system (media keys, taskbar / lock screen media cards,
+/// notifications, headset controls).
+sealed class MediaControlEvent {
+  const MediaControlEvent();
+}
+
+enum MediaButton { play, pause, toggle, next, previous, stop }
+
+class MediaButtonEvent extends MediaControlEvent {
+  final MediaButton button;
+  const MediaButtonEvent(this.button);
+}
+
+class MediaSeekEvent extends MediaControlEvent {
+  final Duration position;
+  const MediaSeekEvent(this.position);
+}
+
+/// System media controls: SMTC on Windows (taskbar / lock screen media cards,
+/// keyboard media keys), Now Playing + MPRemoteCommandCenter on macOS (Control
+/// Center / Touch Bar / keyboard media keys), and audio_service on Android /
+/// iOS (notifications, lock screen, Bluetooth headset buttons).
+abstract class SystemMediaControls {
+  Stream<MediaControlEvent> get events;
+
+  /// Updates the track; null clears it (with no current track the system stops
+  /// showing the media card).
+  Future<void> setTrack(MediaTrackInfo? track);
+
+  Future<void> setPlayback(MediaPlaybackInfo info);
+
+  /// Platforms where the system doesn't extrapolate progress (Windows SMTC)
+  /// need periodic timeline updates; platforms that do ignore this.
+  bool get needsPeriodicTimeline;
+
+  void dispose();
+
+  /// Creates the controls for the current platform; returns null on
+  /// unsupported platforms (Linux / Web).
+  static Future<SystemMediaControls?> create({
+    ArtworkFileResolver? artworkFile,
+  }) async {
+    if (kIsWeb) return null;
+    try {
+      if (Platform.isWindows) return WindowsMediaControls();
+      if (Platform.isMacOS) return MacOSMediaControls();
+      if (FlutifyPlatform.isOhos) return OhosMediaControls();
+      if (Platform.isAndroid || Platform.isIOS) {
+        return await AudioServiceMediaControls.init(artworkFile: artworkFile);
+      }
+    } catch (e) {
+      debugPrint('系统媒体控制初始化失败：$e');
+    }
+    return null;
+  }
+}

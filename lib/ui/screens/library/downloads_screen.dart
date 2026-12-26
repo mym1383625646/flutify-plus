@@ -1,0 +1,288 @@
+import 'package:flutter/material.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/utils/byte_size.dart';
+import '../../../l10n/l10n.dart';
+import '../../../models/playback_context.dart';
+import '../../../models/track.dart';
+import '../../../providers/downloads_provider.dart';
+import '../../../providers/playback_provider.dart';
+import '../../../theme/flutify_tokens.dart';
+import '../../../theme/md3e_shapes.dart';
+import '../../widgets/app_button.dart';
+import '../../widgets/app_modal.dart';
+import '../../widgets/content_bottom_spacer.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/filter_pill.dart';
+import '../../widgets/flutify_dialog.dart';
+import '../../widgets/toast/app_toast.dart';
+import '../../widgets/track_tile.dart';
+
+enum _DownloadsTab { downloaded, cached }
+
+/// Offline library screen matching Flutify's MD3E / Hyper Glass styling.
+///
+/// Switches between permanently downloaded tracks (immune to LRU cache
+/// eviction) and automatically indexed play-cache tracks.
+class DownloadsScreen extends StatefulWidget {
+  const DownloadsScreen({super.key});
+
+  @override
+  State<DownloadsScreen> createState() => _DownloadsScreenState();
+}
+
+class _DownloadsScreenState extends State<DownloadsScreen> {
+  _DownloadsTab _tab = _DownloadsTab.downloaded;
+
+  void _playList(
+    BuildContext context,
+    List<SpotifyTrack> tracks, {
+    required bool shuffle,
+  }) {
+    if (tracks.isEmpty) return;
+    final playback = context.read<PlaybackProvider>();
+    final l10n = context.l10n;
+    final ctx = PlaybackContext.collection(
+      _tab == _DownloadsTab.downloaded
+          ? l10n.downloadsTabDownloaded
+          : l10n.downloadsTabCached,
+      uri: 'flutify:offline:${_tab.name}',
+    );
+    if (shuffle) {
+      playback.setShuffle(true);
+    }
+    playback.playTrack(
+      tracks.first,
+      contextQueue: tracks,
+      context: ctx,
+    );
+  }
+
+  Future<void> _confirmClearDownloads(BuildContext context) async {
+    final downloads = context.read<DownloadsProvider?>();
+    if (downloads == null) return;
+    final l10n = context.l10n;
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => FlutifyDialog(
+        title: l10n.settingsClearDownloads,
+        content: Material(
+          type: MaterialType.transparency,
+          child: Text(l10n.settingsClearDownloadsConfirm),
+        ),
+        actions: [
+          AppButton.text(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.commonCancel),
+          ),
+          AppButton.filled(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.commonClear),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final freed = await downloads.clearDownloads();
+    if (!context.mounted) return;
+    AppToast.show(
+      context,
+      l10n.settingsDownloadsCleared(ByteSize.format(freed)),
+      icon: Icons.cleaning_services_rounded,
+      tone: ToastTone.success,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final downloads = context.watch<DownloadsProvider?>();
+
+    final downloadedTracks = downloads?.downloadedTracks ?? const [];
+    final cachedTracks = downloads?.cachedTracks ?? const [];
+    final activeCount = downloads?.activeDownloadCount ?? 0;
+    final totalBytes = downloads?.totalDownloadBytes ?? 0;
+
+    final visibleTracks = _tab == _DownloadsTab.downloaded
+        ? downloadedTracks
+        : cachedTracks;
+    final playbackCtx = PlaybackContext.collection(
+      _tab == _DownloadsTab.downloaded
+          ? l10n.downloadsTabDownloaded
+          : l10n.downloadsTabCached,
+      uri: 'flutify:offline:${_tab.name}',
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          l10n.downloadsTitle,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        actions: [
+          if (_tab == _DownloadsTab.downloaded && downloadedTracks.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.delete_sweep_rounded),
+              tooltip: l10n.settingsClearDownloads,
+              onPressed: () => _confirmClearDownloads(context),
+            ),
+        ],
+      ),
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHigh,
+                  borderRadius: context.tokens.radius(MD3EShapes.radiusLarge),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                colorScheme.primary,
+                                colorScheme.primaryContainer,
+                              ],
+                            ),
+                            borderRadius: context.tokens.radius(
+                              MD3EShapes.radiusSmall,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.offline_pin_rounded,
+                            color: colorScheme.onPrimary,
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.downloadsSubtitleCount(
+                                  downloadedTracks.length,
+                                  cachedTracks.length,
+                                ),
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                ByteSize.format(totalBytes),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (activeCount > 0)
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (visibleTracks.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          AppButton.icon(
+                            onPressed: () =>
+                                _playList(context, visibleTracks, shuffle: false),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: Text(l10n.downloadsPlayAll),
+                          ),
+                          const SizedBox(width: 10),
+                          AppButton.icon(
+                            style: M3EButtonStyle.tonal,
+                            onPressed: () =>
+                                _playList(context, visibleTracks, shuffle: true),
+                            icon: const Icon(Icons.shuffle_rounded),
+                            label: Text(l10n.downloadsShuffle),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Row(
+                children: [
+                  FilterPill(
+                    label:
+                        '${l10n.downloadsTabDownloaded} (${downloadedTracks.length})',
+                    isSelected: _tab == _DownloadsTab.downloaded,
+                    onTap: () =>
+                        setState(() => _tab = _DownloadsTab.downloaded),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterPill(
+                    label: '${l10n.downloadsTabCached} (${cachedTracks.length})',
+                    isSelected: _tab == _DownloadsTab.cached,
+                    onTap: () => setState(() => _tab = _DownloadsTab.cached),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          if (visibleTracks.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: _tab == _DownloadsTab.downloaded
+                    ? Icons.download_for_offline_outlined
+                    : Icons.cached_rounded,
+                title: _tab == _DownloadsTab.downloaded
+                    ? l10n.downloadsEmptyTitle
+                    : l10n.downloadsCacheEmptyTitle,
+                message: _tab == _DownloadsTab.downloaded
+                    ? l10n.downloadsEmptySubtitle
+                    : l10n.downloadsCacheEmptySubtitle,
+              ),
+            )
+          else
+            SliverList.builder(
+              itemCount: visibleTracks.length,
+              itemBuilder: (context, i) => TrackTile(
+                track: visibleTracks[i],
+                contextQueue: visibleTracks,
+                playbackContext: playbackCtx,
+              ),
+            ),
+
+          const ContentBottomSpacer(),
+        ],
+      ),
+    );
+  }
+}

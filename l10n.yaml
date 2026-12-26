@@ -1,0 +1,7 @@
+# gen-l10n config: uses the Simplified Chinese ARB as the template and generates lib/l10n/app_localizations*.dart.
+# New strings: add them to app_zh.arb first (with an @description), then sync app_zh_Hant.arb, app_en.arb and app_ja.arb, and run flutter gen-l10n.
+arb-dir: lib/l10n
+template-arb-file: app_zh.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false

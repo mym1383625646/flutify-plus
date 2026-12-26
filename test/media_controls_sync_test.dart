@@ -1,0 +1,253 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutify_app/models/track_playback_exception.dart';
+import 'package:flutify_app/providers/playback_provider.dart';
+import 'package:flutify_app/services/media_controls/media_controls_sync.dart';
+import 'package:flutify_app/services/media_controls/system_media_controls.dart';
+import 'package:flutify_app/services/storage_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fakes/fake_audio_player_service.dart';
+import 'fakes/fake_track_audio_source.dart';
+import 'fixtures/sample_catalog.dart';
+
+class _FakeControls implements SystemMediaControls {
+  final StreamController<MediaControlEvent> controller =
+      StreamController.broadcast(sync: true);
+  final List<MediaTrackInfo?> tracks = [];
+  final List<MediaPlaybackInfo> playbacks = [];
+
+  @override
+  Stream<MediaControlEvent> get events => controller.stream;
+
+  @override
+  bool get needsPeriodicTimeline => true;
+
+  @override
+  Future<void> setTrack(MediaTrackInfo? track) async => tracks.add(track);
+
+  @override
+  Future<void> setPlayback(MediaPlaybackInfo info) async => playbacks.add(info);
+
+  @override
+  void dispose() => controller.close();
+}
+
+/// Alternative source: manually toggles whether it takes over, and records
+/// the keys it receives.
+class _FakeOverride extends ChangeNotifier implements MediaSourceOverride {
+  bool _active = false;
+  final List<MediaControlEvent> handled = [];
+
+  void set({required bool active}) {
+    _active = active;
+    notifyListeners();
+  }
+
+  @override
+  Listenable get changes => this;
+
+  @override
+  final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
+
+  @override
+  bool get active => _active;
+
+  @override
+  MediaTrackInfo? get track => const MediaTrackInfo(
+    id: 'r1',
+    title: 'Remote Song',
+    artist: 'R',
+    album: 'R',
+    artUrl: '',
+    duration: Duration(minutes: 3),
+  );
+
+  @override
+  MediaPlaybackInfo get playbackInfo => const MediaPlaybackInfo(
+    playing: true,
+    buffering: false,
+    position: Duration.zero,
+    canNext: true,
+    canPrevious: true,
+  );
+
+  @override
+  bool handle(MediaControlEvent event) {
+    if (!_active) return false;
+    handled.add(event);
+    return true;
+  }
+}
+
+void main() {
+  const a = SampleCatalog.track1;
+  const b = SampleCatalog.track2;
+
+  late FakeAudioPlayerService audio;
+  late FakeTrackAudioSource loader;
+  late PlaybackProvider playback;
+  late _FakeControls controls;
+  late MediaControlsSync sync;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await StorageService.init();
+    audio = FakeAudioPlayerService();
+    loader = FakeTrackAudioSource();
+    playback = PlaybackProvider(
+      audio,
+      storage.playback,
+      random: Random(1),
+      audioLoader: loader,
+    );
+    controls = _FakeControls();
+    sync = MediaControlsSync(playback, controls);
+  });
+
+  tearDown(() {
+    sync.dispose();
+    playback.dispose();
+  });
+
+  test('曲目变化才下发曲目信息；播放状态变化才下发状态', () async {
+    expect(controls.tracks, isEmpty);
+    await playback.playTrack(a, contextQueue: [a, b]);
+    expect(controls.tracks.whereType<MediaTrackInfo>().map((t) => t.title), [
+      a.name,
+    ]);
+    expect(controls.tracks.last!.artist, a.artistNames);
+    expect(controls.playbacks.last.canNext, isTrue);
+
+    audio.stateController.add(PlayerState(true, ProcessingState.ready));
+    expect(controls.playbacks.last.playing, isTrue);
+    final count = controls.playbacks.length;
+
+    // Small progress advances are not pushed (the system side handles them with
+    // periodic updates)
+    audio.positionController.add(const Duration(milliseconds: 500));
+    expect(controls.playbacks.length, count);
+
+    // Seeks are pushed immediately
+    audio.positionController.add(const Duration(seconds: 90));
+    expect(controls.playbacks.length, count + 1);
+    expect(controls.playbacks.last.position, const Duration(seconds: 90));
+  });
+
+  test('自动跳过不可播放的曲目后，下一首在播时系统仍显示在播', () async {
+    loader.failures[a.id] = const TrackPlaybackException(
+      TrackPlaybackFailure.unavailable,
+      'unavailable',
+    );
+    await playback.playTrack(a, contextQueue: [a, b]);
+    await Future<void>.delayed(Duration.zero);
+    expect(playback.currentTrack?.id, b.id);
+    expect(playback.playbackError?.skipped, isTrue);
+
+    audio.stateController.add(PlayerState(true, ProcessingState.ready));
+    expect(controls.playbacks.last.playing, isTrue);
+    expect(controls.playbacks.last.buffering, isFalse);
+  });
+
+  test('当前曲目加载失败时系统显示未在播', () async {
+    loader.failures[b.id] = const TrackPlaybackException(
+      TrackPlaybackFailure.unavailable,
+      'unavailable',
+    );
+    await playback.playTrack(b, contextQueue: [a, b]);
+    await Future<void>.delayed(Duration.zero);
+    expect(playback.playbackError?.track.id, b.id);
+    expect(controls.playbacks.last.playing, isFalse);
+  });
+
+  test('替代来源接管时卡片显示它的曲目，按键交给它；退出后回到本机', () async {
+    await playback.playTrack(a, contextQueue: [a, b]);
+    final remote = _FakeOverride();
+    sync.override = remote;
+    expect(
+      controls.tracks.last?.title,
+      a.name,
+    ); // Not taken over: still this device
+
+    remote.set(active: true);
+    expect(controls.tracks.last?.title, 'Remote Song');
+    expect(controls.playbacks.last.playing, isTrue);
+
+    controls.controller.add(const MediaButtonEvent(MediaButton.next));
+    await Future<void>.delayed(Duration.zero);
+    expect(remote.handled, hasLength(1));
+    expect(playback.currentTrack?.id, a.id);
+
+    remote.set(active: false);
+    expect(controls.tracks.last?.title, a.name);
+  });
+
+  test('系统按键转给播放器', () async {
+    await playback.playTrack(a, contextQueue: [a, b]);
+    audio.stateController.add(PlayerState(true, ProcessingState.ready));
+
+    // Receiving "play" while already playing must not toggle to pause
+    controls.controller.add(const MediaButtonEvent(MediaButton.play));
+    await Future<void>.delayed(Duration.zero);
+    expect(audio.isPlaying, isTrue);
+
+    controls.controller.add(const MediaButtonEvent(MediaButton.next));
+    await Future<void>.delayed(Duration.zero);
+    expect(playback.currentTrack?.id, b.id);
+
+    controls.controller.add(const MediaSeekEvent(Duration(seconds: 30)));
+    await Future<void>.delayed(Duration.zero);
+    expect(audio.seeks.last, const Duration(seconds: 30));
+  });
+
+  test('引擎补全同一首歌的时长后重新下发媒体元数据', () async {
+    await playback.playTrack(a, contextQueue: [a, b]);
+    final count = controls.tracks.length;
+    const actualDuration = Duration(minutes: 4, seconds: 12);
+    audio.durationController.add(actualDuration);
+    expect(controls.tracks.length, count + 1);
+    expect(controls.tracks.last!.id, a.id);
+    expect(controls.tracks.last!.duration, actualDuration);
+    audio.durationController.add(actualDuration);
+    expect(controls.tracks.length, count + 1);
+  });
+
+  test('发现流激活时接管系统媒体按键，关闭后恢复给播放器', () async {
+    await playback.playTrack(a, contextQueue: [a, b]);
+    final owner = Object();
+    final handled = <MediaButton>[];
+    MediaControlsSync.setWatchFeedHandler(owner, (event) {
+      if (event is MediaButtonEvent) {
+        handled.add(event.button);
+        return true;
+      }
+      return false;
+    });
+
+    controls.controller.add(const MediaButtonEvent(MediaButton.next));
+    controls.controller.add(const MediaButtonEvent(MediaButton.toggle));
+    await Future<void>.delayed(Duration.zero);
+    expect(handled, [MediaButton.next, MediaButton.toggle]);
+    expect(playback.currentTrack?.id, a.id);
+
+    // Clearing by an owner that is not current has no effect
+    MediaControlsSync.setWatchFeedHandler(Object(), null);
+    controls.controller.add(const MediaButtonEvent(MediaButton.previous));
+    await Future<void>.delayed(Duration.zero);
+    expect(handled, [
+      MediaButton.next,
+      MediaButton.toggle,
+      MediaButton.previous,
+    ]);
+
+    // After the same owner clears, the default route is restored
+    MediaControlsSync.setWatchFeedHandler(owner, null);
+    controls.controller.add(const MediaButtonEvent(MediaButton.next));
+    await Future<void>.delayed(Duration.zero);
+    expect(playback.currentTrack?.id, b.id);
+  });
+}

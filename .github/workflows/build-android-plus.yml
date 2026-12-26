@@ -1,0 +1,158 @@
+name: Build Flutify+ Android (arm64-v8a)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  workflow_dispatch:
+
+concurrency:
+  group: flutify-plus-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.44.0'
+  BUILD_NAME: '1.0.0-plus'
+
+jobs:
+  android-arm64:
+    name: Flutify+ APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: android-plus-rust
+          workspaces: |
+            rust/flutify_core -> build/rust_lib_flutify/build
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: android-plus-sccache-${{ hashFiles('rust/flutify_core/Cargo.lock', 'rust/flutify_core/src/**') }}
+          restore-keys: |
+            android-plus-sccache-
+
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Use sccache for Rust & CMake
+        if: steps.sccache.outcome == 'success'
+        shell: bash
+        run: |
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "CMAKE_C_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
+
+      - name: Install dependencies & generate localizations
+        run: |
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Patch flutter_inappwebview_android for AGP 9
+        run: |
+          root=$(grep -o '"rootUri": *"file://[^"]*flutter_inappwebview_android-[^"]*"' .dart_tool/package_config.json \
+            | sed -E 's/.*"file:\/\/([^"]*)"/\1/')
+          sed -i "s/proguard-android.txt/proguard-android-optimize.txt/g" "$root/android/build.gradle"
+          grep -n "proguard" "$root/android/build.gradle"
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Configure release signing key
+        env:
+          SECRET_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SECRET_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          key_file="$RUNNER_TEMP/flutify-plus-release.p12"
+          if [[ -n "$SECRET_KEYSTORE" && -n "$SECRET_STORE_PASS" && -n "$SECRET_ALIAS" && -n "$SECRET_KEY_PASS" ]]; then
+            echo "Using repository release keystore from GitHub Secrets."
+            umask 077
+            printf '%s' "$SECRET_KEYSTORE" | base64 --decode > "$key_file"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$key_file"
+              echo "ANDROID_KEYSTORE_PASSWORD=$SECRET_STORE_PASS"
+              echo "ANDROID_KEY_ALIAS=$SECRET_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$SECRET_KEY_PASS"
+            } >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets found; generating a dedicated Flutify+ PKCS12 release keystore."
+            umask 077
+            pass="$(openssl rand -hex 24)"
+            echo "::add-mask::$pass"
+            keytool -genkeypair -noprompt -storetype PKCS12 \
+              -keystore "$key_file" \
+              -alias flutify-plus \
+              -keyalg RSA -keysize 2048 -validity 9125 \
+              -storepass "$pass" -keypass "$pass" \
+              -dname "CN=Flutify Plus,OU=Android Mod,O=FlutifyPlus,C=US"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$key_file"
+              echo "ANDROID_KEYSTORE_PASSWORD=$pass"
+              echo "ANDROID_KEY_ALIAS=flutify-plus"
+              echo "ANDROID_KEY_PASSWORD=$pass"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android APK (arm64-v8a)
+        env:
+          ORG_GRADLE_PROJECT_org.gradle.caching: 'true'
+        run: |
+          flutter build apk --release \
+            --target-platform android-arm64 \
+            --build-name="$BUILD_NAME" \
+            --build-number="${{ github.run_number }}"
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/flutify-plus-release.p12"
+
+      - name: Rename APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk FlutifyPlus-android-arm64-v8a.apk
+          ls -lh FlutifyPlus-android-arm64-v8a.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlutifyPlus-android-arm64-v8a
+          path: FlutifyPlus-android-arm64-v8a.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release (plus-latest)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view plus-latest >/dev/null 2>&1; then
+            gh release upload plus-latest FlutifyPlus-android-arm64-v8a.apk --clobber
+          else
+            gh release create plus-latest FlutifyPlus-android-arm64-v8a.apk \
+              --title "Flutify+ Android (arm64-v8a)" \
+              --notes "Side-by-side build (com.flutify.music.flutify_plus) with offline cache play, permanent downloads, and Smart Shuffle."
+          fi
