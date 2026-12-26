@@ -30,7 +30,6 @@ void main() {
     const track = SpotifyTrack(
       id: 'trk_1',
       name: 'First Track',
-      coverUrl: 'https://example.test/cover1.jpg',
     );
     final file = await writeDummyOgg(store.cacheFileFor('file_aaa'), bytes: 2048);
 
@@ -103,7 +102,6 @@ void main() {
     const track = SpotifyTrack(
       id: 'm1',
       name: 'Meta Track',
-      coverUrl: 'https://example.test/meta.jpg',
     );
     await writeDummyOgg(store.cacheFileFor('hex_m1'), bytes: 2048);
     await store.recordCacheHit(trackId: track.id, fileIdHex: 'hex_m1');

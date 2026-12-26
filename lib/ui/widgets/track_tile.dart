@@ -399,7 +399,7 @@ class TrackTile extends StatelessWidget {
                     ),
                   ),
 
-                if (trailingAction != null) trailingAction!,
+                ?trailingAction,
 
                 _Reveal(
                   visible: revealed || alwaysShowMore,
