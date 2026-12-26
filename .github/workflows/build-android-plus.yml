@@ -79,7 +79,7 @@ jobs:
           grep -n "proguard" "$root/android/build.gradle"
 
       - name: Static analysis
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze --no-fatal-infos lib test
 
       - name: Configure release signing key
         env:
