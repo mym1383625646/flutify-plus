@@ -68,6 +68,9 @@ class TrackTile extends StatelessWidget {
   /// other lists keep 1 line.
   final int titleMaxLines;
 
+  /// Optional action widget rendered before the more-options (`⋮`) button.
+  final Widget? trailingAction;
+
   const TrackTile({
     super.key,
     required this.track,
@@ -83,6 +86,7 @@ class TrackTile extends StatelessWidget {
     this.showDuration = true,
     this.showDivider = false,
     this.titleMaxLines = 1,
+    this.trailingAction,
   });
 
   void _play(BuildContext context) {
@@ -394,6 +398,8 @@ class TrackTile extends StatelessWidget {
                       ),
                     ),
                   ),
+
+                if (trailingAction != null) trailingAction!,
 
                 _Reveal(
                   visible: revealed || alwaysShowMore,

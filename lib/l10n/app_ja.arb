@@ -1540,5 +1540,10 @@
   "settingsOfflineDownloadsSubtitle": "{count} 曲、{size}（キャッシュ上限の自動削除対象外）",
   "settingsClearDownloads": "オフラインダウンロードを削除",
   "settingsClearDownloadsConfirm": "ダウンロード済みの曲がすべて削除され、再度ダウンロードが必要になります。",
-  "settingsDownloadsCleared": "オフラインダウンロードを {size} 解放しました"
+  "settingsDownloadsCleared": "オフラインダウンロードを {size} 解放しました",
+  "trackCacheRemove": "再生キャッシュから削除",
+  "toastCacheRemoved": "再生キャッシュから削除しました",
+  "settingsClearPlayCache": "再生キャッシュをクリア",
+  "settingsClearPlayCacheConfirm": "再生キャッシュ内のすべての曲が削除されます。永久ダウンロードは保持されます。",
+  "settingsPlayCacheCleared": "再生キャッシュをクリアしました（{size} 解放）"
 }

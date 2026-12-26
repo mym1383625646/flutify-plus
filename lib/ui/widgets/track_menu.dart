@@ -35,6 +35,7 @@ enum TrackAction {
   ),
   queue(SingleActivator(LogicalKeyboardKey.keyQ), 'Q'),
   download(null, null),
+  removeCache(null, null),
   sleepTimer(null, null),
   artist(SingleActivator(LogicalKeyboardKey.keyA, alt: true), 'Alt+A'),
   album(SingleActivator(LogicalKeyboardKey.keyA), 'A'),
@@ -123,6 +124,11 @@ class TrackMenu {
     TrackAction.share => ShareTarget.track(track).isShareable,
     TrackAction.download =>
       track.id.isNotEmpty && context.read<DownloadsProvider?>() != null,
+    TrackAction.removeCache =>
+      track.id.isNotEmpty &&
+          (context.read<DownloadsProvider?>()?.isCached(track.id) ?? false) &&
+          !(context.read<DownloadsProvider?>()?.isDownloaded(track.id) ??
+              false),
     TrackAction.sleepTimer => context.read<SleepTimerProvider?>() != null,
     _ => true,
   };
@@ -184,6 +190,12 @@ class TrackMenu {
               : Icons.download_for_offline_outlined,
           isDownloaded ? l10n.trackDownloadedRemove : l10n.trackDownload,
           color: isDownloaded ? primary : null,
+        ),
+      if (has(TrackAction.removeCache))
+        item(
+          TrackAction.removeCache,
+          Icons.delete_outline_rounded,
+          l10n.trackCacheRemove,
         ),
       if (has(TrackAction.sleepTimer))
         item(
@@ -329,6 +341,12 @@ class TrackMenu {
           isDownloaded ? l10n.trackDownloadedRemove : l10n.trackDownload,
           iconColor: isDownloaded ? primary : null,
         ),
+      if (has(TrackAction.removeCache))
+        MobileMenu.item(
+          TrackAction.removeCache,
+          Icons.delete_outline_rounded,
+          l10n.trackCacheRemove,
+        ),
       MobileMenu.item(
         TrackAction.radio,
         Icons.sensors_rounded,
@@ -463,6 +481,12 @@ class TrackMenu {
                 : Icons.download_for_offline_outlined,
             isDownloaded ? l10n.trackDownloadedRemove : l10n.trackDownload,
             iconColor: isDownloaded ? primary : null,
+          ),
+        if (has(TrackAction.removeCache))
+          MobileMenu.item(
+            TrackAction.removeCache,
+            Icons.delete_outline_rounded,
+            l10n.trackCacheRemove,
           ),
         MobileMenu.item(
           TrackAction.radio,
@@ -647,6 +671,17 @@ class TrackMenu {
                 tone: ToastTone.warning,
               );
           }
+        }
+      case TrackAction.removeCache:
+        final downloads = context.read<DownloadsProvider?>();
+        if (downloads == null) return;
+        await downloads.removeCachedTrack(track.id);
+        if (context.mounted) {
+          _toast(
+            context,
+            l10n.toastCacheRemoved,
+            Icons.delete_outline_rounded,
+          );
         }
       case TrackAction.sleepTimer:
         await SleepTimerMenu.show(context, position: anchor);

@@ -2509,5 +2509,17 @@
         "type": "String"
       }
     }
+  },
+  "trackCacheRemove": "从播放缓存删除",
+  "toastCacheRemoved": "已从播放缓存删除",
+  "settingsClearPlayCache": "清除播放缓存",
+  "settingsClearPlayCacheConfirm": "将清除播放缓存中的所有曲目，永久下载不受影响。",
+  "settingsPlayCacheCleared": "已清除播放缓存（释放 {size}）",
+  "@settingsPlayCacheCleared": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
   }
 }

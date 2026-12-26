@@ -57,11 +57,15 @@ class TrackOptionsSheet extends StatelessWidget {
       (l) => l.isLiked(track.id),
     );
     final downloads = context.read<DownloadsProvider?>();
-    final (isDownloaded, downloadProgress) = context
-        .select<DownloadsProvider?, (bool, double?)>(
+    final (isDownloaded, isCached, downloadProgress) = context
+        .select<DownloadsProvider?, (bool, bool, double?)>(
           (d) => d == null
-              ? (false, null)
-              : (d.isDownloaded(track.id), d.progressOf(track.id)),
+              ? (false, false, null)
+              : (
+                  d.isDownloaded(track.id),
+                  d.isCached(track.id),
+                  d.progressOf(track.id),
+                ),
         );
     final album = track.album;
     final showNavigation = !TrackMenuScope.hidesNavigation(hostContext);
@@ -191,6 +195,22 @@ class TrackOptionsSheet extends StatelessWidget {
                           }
                         }
                       },
+              ),
+            if (downloads != null &&
+                track.id.isNotEmpty &&
+                isCached &&
+                !isDownloaded)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: Text(l10n.trackCacheRemove),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await downloads.removeCachedTrack(track.id);
+                  _toast(
+                    l10n.toastCacheRemoved,
+                    Icons.delete_outline_rounded,
+                  );
+                },
               ),
             if (context.read<SleepTimerProvider?>() != null)
               ListTile(

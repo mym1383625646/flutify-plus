@@ -24,7 +24,8 @@ Built directly on top of [`is-hp-is-mad/Flutify`](https://github.com/is-hp-is-ma
   - Uses its own package ID (`com.flutify.music.flutify_plus`), launcher name (**Flutify+**), notification channel, `taskAffinity`, and dedicated release signing so it installs cleanly alongside official Flutify without conflict.
 - **🎧 True Offline Cache Play**
   - Tracks played via **Desktop API (PlayPlay v5)** are automatically indexed (`playplay_cache_index.json`) with full metadata buffered before disk write.
-  - Replay cached or downloaded `.ogg` tracks **instantly with no internet** — resolved locally before any network or region-gate checks.
+  - Replay cached or downloaded `.ogg` tracks **instantly with no internet** — memoized index lookups avoid disk I/O during UI builds, album covers prefetch once on index, and offline playback bypasses Connect/preload delays.
+  - Delete individual tracks from **Play cache** (trash button, swipe-to-delete, or `⋮` menu) or clear all cached tracks without touching permanent downloads.
 - **⬇️ Permanent In-App Downloads (`Downloads & Cache`)**
   - Stored separately in `offline_downloads/` so LRU cache eviction or clearing the audio cache **never deletes your downloads**.
   - Download individual tracks from the track `⋮` menu or long-press sheet, or download entire playlists from the playlist header (`⬇`).

@@ -1159,15 +1159,17 @@ class PlaybackProvider extends ChangeNotifier
     if (generation != _loadGeneration) return;
     // Stop the previous track while the new one loads, to avoid "picked a
     // new song but the old one keeps playing".
-    try {
-      await _audio.pause();
-    } catch (error) {
-      if (generation == _loadGeneration) {
-        await _handleLoadFailure(track, _asPlaybackFailure(error));
+    if (_audio.isPlaying) {
+      try {
+        await _audio.pause();
+      } catch (error) {
+        if (generation == _loadGeneration) {
+          await _handleLoadFailure(track, _asPlaybackFailure(error));
+        }
+        return;
       }
-      return;
+      if (generation != _loadGeneration) return;
     }
-    if (generation != _loadGeneration) return;
 
     if (connectionError != null) {
       final retry = await _waitForRetry(connectionError, generation);

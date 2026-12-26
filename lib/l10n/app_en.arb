@@ -1540,5 +1540,10 @@
   "settingsOfflineDownloadsSubtitle": "{count} tracks, {size} (never cleared by cache limits)",
   "settingsClearDownloads": "Clear offline downloads",
   "settingsClearDownloadsConfirm": "All permanently downloaded tracks will be removed and will need to be downloaded again.",
-  "settingsDownloadsCleared": "Freed {size} of offline downloads"
+  "settingsDownloadsCleared": "Freed {size} of offline downloads",
+  "trackCacheRemove": "Remove from play cache",
+  "toastCacheRemoved": "Removed from play cache",
+  "settingsClearPlayCache": "Clear play cache",
+  "settingsClearPlayCacheConfirm": "All cached tracks in Play cache will be removed. Permanent downloads are kept.",
+  "settingsPlayCacheCleared": "Play cache cleared ({size} freed)"
 }

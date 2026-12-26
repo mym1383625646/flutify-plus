@@ -309,9 +309,22 @@ Future<Widget> initializeFlutifyApp(
   await DesktopWindow.init(storageService.preferences);
   DesktopWindow.addBeforeCloseHook(EmePlayer.disposeExternalBrowser);
 
+  Future<String?> resolveArtworkFile(String url) async {
+    final cached = await artworkCache.getFileFromCache(url);
+    if (cached != null) return cached.file.path;
+    try {
+      final file = await artworkCache
+          .getSingleFile(url)
+          .timeout(const Duration(milliseconds: 1500));
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   reportStage('Connecting system media controls');
   final systemControls = await SystemMediaControls.create(
-    artworkFile: (url) async => (await artworkCache.getSingleFile(url)).path,
+    artworkFile: resolveArtworkFile,
     shouldStopOnTaskRemoved: () => AppPreferences.decode(
       storageService.preferences.preferencesJson,
     ).stopPlaybackOnAppClose,
@@ -323,10 +336,7 @@ Future<Widget> initializeFlutifyApp(
       ? LyricMetadataControls(systemControls, MethodChannelLyricBridge())
       : null;
   final widgetBridge = Platform.isAndroid
-      ? WidgetBridge(
-          artworkFile: (url) async =>
-              (await artworkCache.getSingleFile(url)).path,
-        )
+      ? WidgetBridge(artworkFile: resolveArtworkFile)
       : null;
   final superScreen = Platform.isIOS
       ? null

@@ -54,7 +54,12 @@ class AudioPlayerService implements AudioEngine {
     bool autoplay = true,
   }) async {
     if (path.isEmpty) return;
-    await _setSource(AudioSource.file(path), initialPosition, autoplay);
+    await _setSource(
+      AudioSource.file(path),
+      initialPosition,
+      autoplay,
+      preload: initialPosition != null,
+    );
   }
 
   /// Streams while downloading: plays a track that is still downloading
@@ -65,16 +70,26 @@ class AudioPlayerService implements AudioEngine {
     Duration? initialPosition,
     bool autoplay = true,
   }) {
-    return _setSource(DownloadingAudioSource(audio), initialPosition, autoplay);
+    return _setSource(
+      DownloadingAudioSource(audio),
+      initialPosition,
+      autoplay,
+      preload: true,
+    );
   }
 
   Future<void> _setSource(
     AudioSource source,
     Duration? initialPosition,
-    bool autoplay,
-  ) async {
+    bool autoplay, {
+    required bool preload,
+  }) async {
     try {
-      await _player.setAudioSource(source, initialPosition: initialPosition);
+      await _player.setAudioSource(
+        source,
+        initialPosition: initialPosition,
+        preload: preload,
+      );
     } on PlayerInterruptedException {
       return;
     } catch (e) {

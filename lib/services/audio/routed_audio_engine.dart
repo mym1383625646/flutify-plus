@@ -47,6 +47,7 @@ class RoutedAudioEngine implements AudioEngine, PositionSyncable {
   /// Marks the active engine and pauses the other one (called when switching
   /// tracks, before loading the new source).
   AudioEngine _activate(AudioEngine engine) {
+    if (identical(_active, engine)) return engine;
     final other = identical(engine, _local) ? _eme : _local;
     _active = engine;
     other.pause();

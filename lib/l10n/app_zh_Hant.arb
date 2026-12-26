@@ -1824,5 +1824,10 @@
   "settingsOfflineDownloadsSubtitle": "{count} 首歌曲，佔用 {size}（不受快取自動清理影響）",
   "settingsClearDownloads": "清空離線下載",
   "settingsClearDownloadsConfirm": "將刪除所有已下載的離線歌曲，之後需要重新下載。",
-  "settingsDownloadsCleared": "已釋放 {size} 離線下載空間"
+  "settingsDownloadsCleared": "已釋放 {size} 離線下載空間",
+  "trackCacheRemove": "從播放快取刪除",
+  "toastCacheRemoved": "已從播放快取刪除",
+  "settingsClearPlayCache": "清除播放快取",
+  "settingsClearPlayCacheConfirm": "將清除播放快取中的所有曲目，永久下載不受影響。",
+  "settingsPlayCacheCleared": "已清除播放快取（釋放 {size}）"
 }

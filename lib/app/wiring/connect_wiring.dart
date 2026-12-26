@@ -50,6 +50,7 @@ class ConnectRemotePlay {
     List<SpotifyTrack> tracks,
     SpotifyTrack? start,
   ) async {
+    if (context.uri.startsWith('flutify:offline:')) return false;
     final remote = connect.controlsRemote(
       localPlaying: playback.isPlaying,
       localHasTrack: playback.currentTrack != null,

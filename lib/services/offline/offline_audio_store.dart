@@ -113,6 +113,18 @@ class OfflineAudioStore {
   final Map<String, OfflineTrackRecord> _cacheIndex = {};
   final Map<String, SpotifyTrack> _pendingMetadata = {};
 
+  List<SpotifyTrack>? _downloadedTracksCache;
+  List<SpotifyTrack>? _cachedTracksCache;
+  int? _totalDownloadBytesCache;
+  int? _totalCacheBytesCache;
+
+  void _invalidateSnapshots() {
+    _downloadedTracksCache = null;
+    _cachedTracksCache = null;
+    _totalDownloadBytesCache = null;
+    _totalCacheBytesCache = null;
+  }
+
   /// Optional callback fired whenever either index changes so UI providers
   /// refresh immediately.
   VoidCallback? onChanged;
@@ -205,6 +217,7 @@ class OfflineAudioStore {
           _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),
         );
       }
+      _invalidateSnapshots();
     });
   }
 
@@ -219,6 +232,8 @@ class OfflineAudioStore {
       if (_isValidAudioFile(file)) {
         return (file: file, fileIdHex: dl.fileIdHex);
       }
+      _downloads.remove(trackId);
+      _invalidateSnapshots();
     }
 
     final cached = _cacheIndex[trackId];
@@ -227,68 +242,71 @@ class OfflineAudioStore {
       if (_isValidAudioFile(file)) {
         return (file: file, fileIdHex: cached.fileIdHex);
       }
+      _cacheIndex.remove(trackId);
+      _invalidateSnapshots();
     }
 
     return null;
   }
 
-  bool hasOfflineAudio(String trackId) => resolveOfflineAudio(trackId) != null;
+  bool hasOfflineAudio(String trackId) =>
+      _downloads.containsKey(trackId) || _cacheIndex.containsKey(trackId);
 
-  bool isDownloaded(String trackId) {
-    final dl = _downloads[trackId];
-    if (dl == null) return false;
-    return _isValidAudioFile(downloadFileFor(dl.trackId));
-  }
+  bool isDownloaded(String trackId) => _downloads.containsKey(trackId);
 
-  bool isCached(String trackId) {
-    final cached = _cacheIndex[trackId];
-    if (cached == null) return false;
-    return _isValidAudioFile(cacheFileFor(cached.fileIdHex));
-  }
+  bool isCached(String trackId) => _cacheIndex.containsKey(trackId);
 
-  /// Permanently downloaded tracks with metadata, newest first.
+  /// Permanently downloaded tracks with metadata, newest first (memoized, no
+  /// disk I/O during UI builds).
   List<SpotifyTrack> get downloadedTracks {
-    final items = _downloads.values
-        .where((r) => r.track != null && _isValidAudioFile(downloadFileFor(r.trackId)))
-        .toList()
+    final cached = _downloadedTracksCache;
+    if (cached != null) return cached;
+    final items = _downloads.values.where((r) => r.track != null).toList()
       ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
-    return [for (final r in items) r.track!];
+    return _downloadedTracksCache = List.unmodifiable([
+      for (final r in items) r.track!,
+    ]);
   }
 
-  /// Cached (non-permanently-downloaded) tracks with metadata, newest first.
+  /// Cached (non-permanently-downloaded) tracks with metadata, newest first
+  /// (memoized, no disk I/O during UI builds).
   List<SpotifyTrack> get cachedTracks {
+    final cached = _cachedTracksCache;
+    if (cached != null) return cached;
     final items = _cacheIndex.values
-        .where(
-          (r) =>
-              r.track != null &&
-              !isDownloaded(r.trackId) &&
-              _isValidAudioFile(cacheFileFor(r.fileIdHex)),
-        )
+        .where((r) => r.track != null && !_downloads.containsKey(r.trackId))
         .toList()
       ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
-    return [for (final r in items) r.track!];
+    return _cachedTracksCache = List.unmodifiable([
+      for (final r in items) r.track!,
+    ]);
   }
 
-  int get downloadedCount =>
-      _downloads.values.where((r) => _isValidAudioFile(downloadFileFor(r.trackId))).length;
+  int get downloadedCount => _downloads.length;
 
-  int get cachedCount => _cacheIndex.values
-      .where(
-        (r) =>
-            !isDownloaded(r.trackId) &&
-            _isValidAudioFile(cacheFileFor(r.fileIdHex)),
-      )
-      .length;
+  int get cachedCount =>
+      _cacheIndex.keys.where((id) => !_downloads.containsKey(id)).length;
 
   int get totalDownloadBytes {
+    final cached = _totalDownloadBytesCache;
+    if (cached != null) return cached;
     var total = 0;
     for (final rec in _downloads.values) {
-      final file = downloadFileFor(rec.trackId);
-      if (_isValidAudioFile(file)) {
-        total += _safeLength(file);
+      total += rec.sizeBytes;
+    }
+    return _totalDownloadBytesCache = total;
+  }
+
+  int get totalCacheBytes {
+    final cached = _totalCacheBytesCache;
+    if (cached != null) return cached;
+    var total = 0;
+    for (final rec in _cacheIndex.values) {
+      if (!_downloads.containsKey(rec.trackId)) {
+        total += rec.sizeBytes;
       }
     }
-    return total;
+    return _totalCacheBytesCache = total;
   }
 
   /// Records a PlayPlay cache hit for [trackId] -> [fileIdHex] and persists
@@ -313,6 +331,7 @@ class OfflineAudioStore {
         savedAt: DateTime.now(),
         isDownload: false,
       );
+      _invalidateSnapshots();
       await _writeIndexMap(
         _playCacheIndexFile,
         _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),
@@ -327,11 +346,27 @@ class OfflineAudioStore {
   Future<bool> attachTrackMetadata(SpotifyTrack track) async {
     if (track.id.isEmpty) return false;
     _pendingMetadata[track.id] = track;
+    final cachedBefore = _cacheIndex[track.id];
+    final dlBefore = _downloads[track.id];
+    final needsCacheUpdate =
+        cachedBefore != null &&
+        (cachedBefore.track == null ||
+            cachedBefore.track!.name != track.name ||
+            cachedBefore.track!.coverUrl != track.coverUrl);
+    final needsDlUpdate =
+        dlBefore != null &&
+        (dlBefore.track == null ||
+            dlBefore.track!.name != track.name ||
+            dlBefore.track!.coverUrl != track.coverUrl);
+    if (!needsCacheUpdate && !needsDlUpdate) return false;
+
     final changed = await _lock.run(() async {
       var updated = false;
       final cached = _cacheIndex[track.id];
       if (cached != null &&
-          (cached.track == null || cached.track!.name != track.name || cached.track!.coverUrl != track.coverUrl)) {
+          (cached.track == null ||
+              cached.track!.name != track.name ||
+              cached.track!.coverUrl != track.coverUrl)) {
         _cacheIndex[track.id] = cached.copyWith(track: track);
         await _writeIndexMap(
           _playCacheIndexFile,
@@ -341,7 +376,9 @@ class OfflineAudioStore {
       }
       final dl = _downloads[track.id];
       if (dl != null &&
-          (dl.track == null || dl.track!.name != track.name || dl.track!.coverUrl != track.coverUrl)) {
+          (dl.track == null ||
+              dl.track!.name != track.name ||
+              dl.track!.coverUrl != track.coverUrl)) {
         _downloads[track.id] = dl.copyWith(track: track);
         await _writeIndexMap(
           _downloadsIndexFile,
@@ -349,6 +386,7 @@ class OfflineAudioStore {
         );
         updated = true;
       }
+      if (updated) _invalidateSnapshots();
       return updated;
     });
     if (changed) onChanged?.call();
@@ -388,11 +426,13 @@ class OfflineAudioStore {
         savedAt: DateTime.now(),
         isDownload: true,
       );
+      _invalidateSnapshots();
       await _writeIndexMap(
         _downloadsIndexFile,
         _downloads.map((k, v) => MapEntry(k, v.toJson())),
       );
     });
+    onChanged?.call();
   }
 
   /// Removes a single permanently downloaded track and its audio file.
@@ -405,16 +445,53 @@ class OfflineAudioStore {
           await file.delete();
         } catch (_) {}
       }
+      _invalidateSnapshots();
       await _writeIndexMap(
         _downloadsIndexFile,
         _downloads.map((k, v) => MapEntry(k, v.toJson())),
       );
     });
+    onChanged?.call();
+  }
+
+  /// Removes a single play-cache entry and deletes its `.ogg` file if no other
+  /// cache entry references the same `fileIdHex`. Permanent downloads are not
+  /// affected. Returns bytes freed.
+  Future<int> removeCacheEntry(String trackId) async {
+    final result = await _lock.run(() async {
+      final removed = _cacheIndex.remove(trackId);
+      if (removed == null) return (changed: false, freed: 0);
+      var freed = 0;
+      final stillReferenced = _cacheIndex.values.any(
+        (rec) => rec.fileIdHex == removed.fileIdHex,
+      );
+      if (!stillReferenced) {
+        final file = cacheFileFor(removed.fileIdHex);
+        if (await file.exists()) {
+          try {
+            freed = await file.length();
+          } catch (_) {
+            freed = removed.sizeBytes;
+          }
+          try {
+            await file.delete();
+          } catch (_) {}
+        }
+      }
+      _invalidateSnapshots();
+      await _writeIndexMap(
+        _playCacheIndexFile,
+        _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),
+      );
+      return (changed: true, freed: freed);
+    });
+    if (result.changed) onChanged?.call();
+    return result.freed;
   }
 
   /// Removes all permanently downloaded tracks and returns bytes freed.
   Future<int> clearDownloads() async {
-    return _lock.run(() async {
+    final freed = await _lock.run(() async {
       var freed = 0;
       if (downloadsDir.existsSync()) {
         await for (final entry in downloadsDir.list(followLinks: false)) {
@@ -431,9 +508,40 @@ class OfflineAudioStore {
         }
       }
       _downloads.clear();
+      _invalidateSnapshots();
       await _writeIndexMap(_downloadsIndexFile, const {});
       return freed;
     });
+    onChanged?.call();
+    return freed;
+  }
+
+  /// Removes all play-cache entries and `.ogg` files while leaving permanent
+  /// downloads untouched. Returns bytes freed.
+  Future<int> clearPlayCache() async {
+    final freed = await _lock.run(() async {
+      var freed = 0;
+      if (playCacheDir.existsSync()) {
+        await for (final entry in playCacheDir.list(followLinks: false)) {
+          if (entry is File && entry.path.endsWith('.ogg')) {
+            try {
+              freed += await entry.length();
+              await entry.delete();
+            } catch (_) {}
+          } else if (entry is File && entry.path.endsWith('.part')) {
+            try {
+              await entry.delete();
+            } catch (_) {}
+          }
+        }
+      }
+      _cacheIndex.clear();
+      _invalidateSnapshots();
+      await _writeIndexMap(_playCacheIndexFile, const {});
+      return freed;
+    });
+    onChanged?.call();
+    return freed;
   }
 
   /// Drops cache index entries whose files were removed by LRU trim/clear.
@@ -442,6 +550,7 @@ class OfflineAudioStore {
       final before = _cacheIndex.length;
       _cacheIndex.removeWhere((_, rec) => !_isValidAudioFile(cacheFileFor(rec.fileIdHex)));
       if (_cacheIndex.length != before) {
+        _invalidateSnapshots();
         await _writeIndexMap(
           _playCacheIndexFile,
           _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),

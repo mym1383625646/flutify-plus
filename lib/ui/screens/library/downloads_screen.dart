@@ -52,10 +52,62 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     if (shuffle) {
       playback.setShuffle(true);
     }
-    playback.playTrack(
+    playback.playLocal(
       tracks.first,
       contextQueue: tracks,
       context: ctx,
+    );
+  }
+
+  Future<void> _removeCachedTrack(
+    BuildContext context,
+    SpotifyTrack track,
+  ) async {
+    final downloads = context.read<DownloadsProvider?>();
+    if (downloads == null) return;
+    final l10n = context.l10n;
+    await downloads.removeCachedTrack(track.id);
+    if (!context.mounted) return;
+    AppToast.show(
+      context,
+      l10n.toastCacheRemoved,
+      icon: Icons.delete_outline_rounded,
+      tone: ToastTone.success,
+    );
+  }
+
+  Future<void> _confirmClearPlayCache(BuildContext context) async {
+    final downloads = context.read<DownloadsProvider?>();
+    if (downloads == null) return;
+    final l10n = context.l10n;
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => FlutifyDialog(
+        title: l10n.settingsClearPlayCache,
+        content: Material(
+          type: MaterialType.transparency,
+          child: Text(l10n.settingsClearPlayCacheConfirm),
+        ),
+        actions: [
+          AppButton.text(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.commonCancel),
+          ),
+          AppButton.filled(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.commonClear),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final freed = await downloads.clearPlayCache();
+    if (!context.mounted) return;
+    AppToast.show(
+      context,
+      l10n.settingsPlayCacheCleared(ByteSize.format(freed)),
+      icon: Icons.cleaning_services_rounded,
+      tone: ToastTone.success,
     );
   }
 
@@ -104,7 +156,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final downloadedTracks = downloads?.downloadedTracks ?? const [];
     final cachedTracks = downloads?.cachedTracks ?? const [];
     final activeCount = downloads?.activeDownloadCount ?? 0;
-    final totalBytes = downloads?.totalDownloadBytes ?? 0;
+    final totalBytes = _tab == _DownloadsTab.downloaded
+        ? (downloads?.totalDownloadBytes ?? 0)
+        : (downloads?.totalCacheBytes ?? 0);
 
     final visibleTracks = _tab == _DownloadsTab.downloaded
         ? downloadedTracks
@@ -128,6 +182,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               icon: const Icon(Icons.delete_sweep_rounded),
               tooltip: l10n.settingsClearDownloads,
               onPressed: () => _confirmClearDownloads(context),
+            )
+          else if (_tab == _DownloadsTab.cached && cachedTracks.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.delete_sweep_rounded),
+              tooltip: l10n.settingsClearPlayCache,
+              onPressed: () => _confirmClearPlayCache(context),
             ),
         ],
       ),
@@ -273,11 +333,52 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           else
             SliverList.builder(
               itemCount: visibleTracks.length,
-              itemBuilder: (context, i) => TrackTile(
-                track: visibleTracks[i],
-                contextQueue: visibleTracks,
-                playbackContext: playbackCtx,
-              ),
+              itemBuilder: (context, i) {
+                final track = visibleTracks[i];
+                final isCachedTab = _tab == _DownloadsTab.cached;
+                final tile = TrackTile(
+                  track: track,
+                  contextQueue: visibleTracks,
+                  playbackContext: playbackCtx,
+                  onTap: () => context.read<PlaybackProvider>().playLocal(
+                    track,
+                    contextQueue: visibleTracks,
+                    context: playbackCtx,
+                  ),
+                  trailingAction: isCachedTab
+                      ? IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          tooltip: l10n.trackCacheRemove,
+                          onPressed: () => _removeCachedTrack(context, track),
+                        )
+                      : null,
+                );
+                if (!isCachedTab) return tile;
+                return Dismissible(
+                  key: ValueKey('cache:${track.id}'),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 24),
+                    color: colorScheme.errorContainer,
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      color: colorScheme.onErrorContainer,
+                    ),
+                  ),
+                  onDismissed: (_) => _removeCachedTrack(context, track),
+                  child: tile,
+                );
+              },
             ),
 
           const ContentBottomSpacer(),

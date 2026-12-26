@@ -51,6 +51,7 @@ class DownloadsProvider extends ChangeNotifier {
   int get downloadedCount => store.downloadedCount;
   int get cachedCount => store.cachedCount;
   int get totalDownloadBytes => store.totalDownloadBytes;
+  int get totalCacheBytes => store.totalCacheBytes;
   int get activeDownloadCount => _progress.length;
 
   /// Enqueues [track] for permanent offline download via PlayPlay v5.
@@ -180,12 +181,35 @@ class DownloadsProvider extends ChangeNotifier {
     return freed;
   }
 
+  Future<int> removeCachedTrack(String trackId) async {
+    final freed = await store.removeCacheEntry(trackId);
+    if (!_disposed) notifyListeners();
+    return freed;
+  }
+
+  Future<int> clearPlayCache() async {
+    final freed = await store.clearPlayCache();
+    if (!_disposed) notifyListeners();
+    return freed;
+  }
+
   /// Called when playback starts a track so its metadata is attached to any
-  /// existing PlayPlay cache or download index record.
+  /// existing PlayPlay cache or download index record. Prefetches album art
+  /// once when the track's cache entry is first indexed online so offline
+  /// playback does not stall fetching covers.
   void onTrackPlayed(SpotifyTrack track) {
     unawaited(
       store.attachTrackMetadata(track).then((changed) {
-        if (changed && !_disposed) notifyListeners();
+        if (changed) {
+          if (track.coverUrl.isNotEmpty &&
+              prefetchArtwork != null &&
+              store.isCached(track.id)) {
+            unawaited(
+              prefetchArtwork!(track.coverUrl).catchError((Object _) {}),
+            );
+          }
+          if (!_disposed) notifyListeners();
+        }
       }),
     );
   }

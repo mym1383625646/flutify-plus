@@ -81,8 +81,8 @@ jobs:
       - name: Static analysis
         run: flutter analyze --no-fatal-infos lib test
 
-      - name: Run media controls unit tests
-        run: flutter test test/audio_service_media_controls_test.dart
+      - name: Run unit tests
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart
 
       - name: Configure release signing key
         env:
@@ -164,6 +164,7 @@ jobs:
           - **PlayPlay v5 Android fixes**: clean `http.Client` for DPoP auth, OAuth consent auto-approve fix, streaming EME fallback, and 1-tap `Authorize Desktop PlayPlay` in Settings.
           - **Add-to-Playlist fix**: Spotify account playlists now appear immediately in the Android `⋮` menu with `spclient` fallback.
           - **Stop playback on app close (Android)**: swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under Settings → Playback → Stop playback when app is closed; minimizing with Home still plays in the background).
+          - **Play Cache management & offline performance**: delete individual tracks from Play cache (trash button, swipe-to-delete, `⋮` menu) or clear all cached tracks, memoized index lookups with zero disk I/O during UI builds, cover prefetch on index, and instant offline playback start (bypasses Connect/preload delays).
           - **English default UI**: defaults to `en` (Dart & Android strings).
 
           ### Build Info
