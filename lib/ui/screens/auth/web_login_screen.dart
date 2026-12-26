@@ -543,7 +543,10 @@ class _WebLoginScreenState extends State<WebLoginScreen> {
   /// that occasionally appears in the sign-in redirect chain).
   Future<void> _tryAutoApprove() async {
     final controller = _controller;
-    if (controller == null || _done || _flow.stage != WebLoginStage.webSignIn) {
+    if (controller == null ||
+        _done ||
+        (_flow.stage != WebLoginStage.webSignIn &&
+            _flow.stage != WebLoginStage.preparing)) {
       return;
     }
     if (!isSpotifyAccountsPageUrl(_currentUrl)) return;

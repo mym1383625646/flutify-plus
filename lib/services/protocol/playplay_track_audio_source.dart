@@ -65,6 +65,10 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   final Set<String> _loadingPaths = {};
   int _maxCacheBytes = 512 * 1024 * 1024;
 
+  /// Diagnostic state for the most recent playback attempt.
+  bool lastUsedPlayPlay = false;
+  String? lastFailure;
+
   PlayPlayTrackAudioSource({
     required this.desktopAuth,
     required this.fallback,
@@ -165,13 +169,31 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   Future<LoadedAudio> open(
     String trackIdOrUri, {
     void Function(double progress)? progress,
-  }) => load(trackIdOrUri, progress: progress);
+  }) => _loadInternal(
+    trackIdOrUri,
+    progress: progress,
+    streamingFallback: true,
+  );
 
   @override
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+  }) => _loadInternal(
+    trackIdOrUri,
+    progress: progress,
+    streamingFallback: false,
+  );
+
+  Future<LoadedAudio> _loadInternal(
+    String trackIdOrUri, {
+    void Function(double progress)? progress,
+    required bool streamingFallback,
   }) async {
+    Future<LoadedAudio> runFallback() => streamingFallback
+        ? fallback.open(trackIdOrUri, progress: progress)
+        : fallback.load(trackIdOrUri, progress: progress);
+
     final isEpisode =
         trackIdOrUri.startsWith('spotify:episode:') ||
         trackIdOrUri.contains('/episode/');
@@ -185,6 +207,8 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
           final trackId = SpotifyId.fromUri(trackIdOrUri).toBase62();
           final hit = store.resolveOfflineAudio(trackId);
           if (hit != null) {
+            lastUsedPlayPlay = true;
+            lastFailure = null;
             progress?.call(1.0);
             return _buildLoadedAudio(trackId, hit.fileIdHex, hit.file);
           }
@@ -194,15 +218,19 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
 
     final desktopApiEnabled = useDesktopApi?.call() ?? false;
     if (!desktopApiEnabled) {
-      return fallback.load(trackIdOrUri, progress: progress);
+      lastUsedPlayPlay = false;
+      return runFallback();
     }
     if (isEpisode || kIsWeb) {
-      return fallback.load(trackIdOrUri, progress: progress);
+      lastUsedPlayPlay = false;
+      return runFallback();
     }
     if (!desktopAuth.hasDesktopCredentials) {
       final imported = await desktopAuth.tryImportLocalDbrts();
       if (!imported) {
-        return fallback.load(trackIdOrUri, progress: progress);
+        lastUsedPlayPlay = false;
+        lastFailure = 'Desktop PlayPlay credentials not authorized';
+        return runFallback();
       }
     }
 
@@ -210,12 +238,17 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     final trackId = id.toBase62();
     return _inFlight.putIfAbsent(trackId, () async {
       try {
-        return await _loadPlayPlayTrack(trackId, progress);
+        final loaded = await _loadPlayPlayTrack(trackId, progress);
+        lastUsedPlayPlay = true;
+        lastFailure = null;
+        return loaded;
       } catch (e) {
+        lastUsedPlayPlay = false;
+        lastFailure = e.toString();
         debugPrint(
           '[playplay-src] PlayPlay v5 failed for $trackId ($e), falling back to EME',
         );
-        return await fallback.load(trackIdOrUri, progress: progress);
+        return await runFallback();
       } finally {
         unawaited(_inFlight.remove(trackId));
       }

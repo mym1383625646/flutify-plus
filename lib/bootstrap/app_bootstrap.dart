@@ -396,7 +396,7 @@ Future<Widget> initializeFlutifyApp(
 
   final playPlayDesktopAuth = PlayPlayDesktopAuthService(
     storageService.auth,
-    SessionHttpClient(storageService.auth, http.Client()),
+    http.Client(),
   );
   unawaited(playPlayDesktopAuth.tryImportLocalDbrts());
 

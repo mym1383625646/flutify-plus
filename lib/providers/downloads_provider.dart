@@ -36,7 +36,9 @@ class DownloadsProvider extends ChangeNotifier {
     required this.store,
     this.playPlaySource,
     this.prefetchArtwork,
-  });
+  }) {
+    store.onChanged = refresh;
+  }
 
   bool isDownloaded(String trackId) => store.isDownloaded(trackId);
   bool isCached(String trackId) => store.isCached(trackId);
@@ -47,6 +49,7 @@ class DownloadsProvider extends ChangeNotifier {
   List<SpotifyTrack> get downloadedTracks => store.downloadedTracks;
   List<SpotifyTrack> get cachedTracks => store.cachedTracks;
   int get downloadedCount => store.downloadedCount;
+  int get cachedCount => store.cachedCount;
   int get totalDownloadBytes => store.totalDownloadBytes;
   int get activeDownloadCount => _progress.length;
 
@@ -195,6 +198,9 @@ class DownloadsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (identical(store.onChanged, refresh)) {
+      store.onChanged = null;
+    }
     _queue.clear();
     super.dispose();
   }

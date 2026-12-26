@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../models/track.dart';
@@ -110,6 +111,11 @@ class OfflineAudioStore {
 
   final Map<String, OfflineTrackRecord> _downloads = {};
   final Map<String, OfflineTrackRecord> _cacheIndex = {};
+  final Map<String, SpotifyTrack> _pendingMetadata = {};
+
+  /// Optional callback fired whenever either index changes so UI providers
+  /// refresh immediately.
+  VoidCallback? onChanged;
 
   OfflineAudioStore({
     required String Function() cacheRootProvider,
@@ -266,6 +272,14 @@ class OfflineAudioStore {
   int get downloadedCount =>
       _downloads.values.where((r) => _isValidAudioFile(downloadFileFor(r.trackId))).length;
 
+  int get cachedCount => _cacheIndex.values
+      .where(
+        (r) =>
+            !isDownloaded(r.trackId) &&
+            _isValidAudioFile(cacheFileFor(r.fileIdHex)),
+      )
+      .length;
+
   int get totalDownloadBytes {
     var total = 0;
     for (final rec in _downloads.values) {
@@ -289,10 +303,12 @@ class OfflineAudioStore {
       final file = cacheFileFor(fileIdHex);
       final size = _safeLength(file);
       final existing = _cacheIndex[trackId];
+      final resolvedTrack =
+          track ?? existing?.track ?? _pendingMetadata[trackId];
       _cacheIndex[trackId] = OfflineTrackRecord(
         trackId: trackId,
         fileIdHex: fileIdHex,
-        track: track ?? existing?.track,
+        track: resolvedTrack,
         sizeBytes: size,
         savedAt: DateTime.now(),
         isDownload: false,
@@ -302,14 +318,17 @@ class OfflineAudioStore {
         _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),
       );
     });
+    onChanged?.call();
   }
 
   /// Attaches or refreshes [SpotifyTrack] metadata on an existing play-cache
-  /// or download index entry. Returns `true` when an entry was updated.
+  /// or download index entry, and buffers it in memory so a subsequent
+  /// [recordCacheHit] immediately captures the track details.
   Future<bool> attachTrackMetadata(SpotifyTrack track) async {
     if (track.id.isEmpty) return false;
-    return _lock.run(() async {
-      var changed = false;
+    _pendingMetadata[track.id] = track;
+    final changed = await _lock.run(() async {
+      var updated = false;
       final cached = _cacheIndex[track.id];
       if (cached != null &&
           (cached.track == null || cached.track!.name != track.name || cached.track!.coverUrl != track.coverUrl)) {
@@ -318,7 +337,7 @@ class OfflineAudioStore {
           _playCacheIndexFile,
           _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),
         );
-        changed = true;
+        updated = true;
       }
       final dl = _downloads[track.id];
       if (dl != null &&
@@ -328,10 +347,12 @@ class OfflineAudioStore {
           _downloadsIndexFile,
           _downloads.map((k, v) => MapEntry(k, v.toJson())),
         );
-        changed = true;
+        updated = true;
       }
-      return changed;
+      return updated;
     });
+    if (changed) onChanged?.call();
+    return changed;
   }
 
   /// Copies [sourceFile] atomically into `<root>/offline_downloads/<trackId>.ogg`
@@ -417,7 +438,7 @@ class OfflineAudioStore {
 
   /// Drops cache index entries whose files were removed by LRU trim/clear.
   Future<void> pruneMissingCacheEntries() async {
-    await _lock.run(() async {
+    final pruned = await _lock.run(() async {
       final before = _cacheIndex.length;
       _cacheIndex.removeWhere((_, rec) => !_isValidAudioFile(cacheFileFor(rec.fileIdHex)));
       if (_cacheIndex.length != before) {
@@ -425,8 +446,11 @@ class OfflineAudioStore {
           _playCacheIndexFile,
           _cacheIndex.map((k, v) => MapEntry(k, v.toJson())),
         );
+        return true;
       }
+      return false;
     });
+    if (pruned) onChanged?.call();
   }
 
   static int _safeLength(File file) {

@@ -6,9 +6,13 @@ import '../../../../models/app_preferences.dart';
 import '../../../../models/playback_state.dart' show SpotifyRepeatMode;
 import '../../../../providers/playback_provider.dart';
 import '../../../../providers/preferences_provider.dart';
+import '../../../../services/auth/playplay_desktop_auth_service.dart';
+import '../../../../services/protocol/playplay_track_audio_source.dart';
 import '../../../widgets/app_button.dart';
 import '../../../widgets/app_modal.dart';
 import '../../../widgets/flutify_dialog.dart';
+import '../../../widgets/toast/app_toast.dart';
+import '../../auth/playplay_auth_screen.dart';
 import '../widgets/settings_menu_field.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_slider_tile.dart';
@@ -39,6 +43,11 @@ class PlaybackSection extends StatelessWidget {
     final smartShuffleInterval = context.select<PreferencesProvider, int>(
       (p) => p.prefs.smartShuffleInterval,
     );
+    final playPlayAuth = context.read<PlayPlayDesktopAuthService?>();
+    final audioLoader = playback.audioLoader;
+    final playPlaySource = audioLoader is PlayPlayTrackAudioSource
+        ? audioLoader
+        : null;
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final (
       autoplay,
@@ -90,6 +99,12 @@ class PlaybackSection extends StatelessWidget {
             }
           },
         ),
+        if (useDesktopPlayPlayApi && playPlayAuth != null)
+          _PlayPlayStatusTile(
+            auth: playPlayAuth,
+            source: playPlaySource,
+            isZh: isZh,
+          ),
         SettingsSwitchTile(
           title: l10n.settingsCanvas,
           subtitle: l10n.settingsCanvasSubtitle,
@@ -365,6 +380,86 @@ class _DesktopApiRiskDialogState extends State<_DesktopApiRiskDialog> {
           child: Text(isZh ? '确认切换' : 'Confirm Switch'),
         ),
       ],
+    );
+  }
+}
+
+/// Shows live PlayPlay authorization status and provides 1-tap OAuth2 PKCE +
+/// DPoP authorization reusing existing WebView cookies.
+class _PlayPlayStatusTile extends StatefulWidget {
+  final PlayPlayDesktopAuthService auth;
+  final PlayPlayTrackAudioSource? source;
+  final bool isZh;
+
+  const _PlayPlayStatusTile({
+    required this.auth,
+    required this.source,
+    required this.isZh,
+  });
+
+  @override
+  State<_PlayPlayStatusTile> createState() => _PlayPlayStatusTileState();
+}
+
+class _PlayPlayStatusTileState extends State<_PlayPlayStatusTile> {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final authorized = widget.auth.hasDesktopCredentials;
+    final lastError = widget.source?.lastFailure;
+    final title = widget.isZh
+        ? (authorized ? 'Desktop PlayPlay 已授权' : '需要授权 Desktop PlayPlay')
+        : (authorized
+              ? 'Desktop PlayPlay authorized'
+              : 'Authorize Desktop PlayPlay');
+    final subtitle = authorized
+        ? (lastError != null && lastError.isNotEmpty
+              ? (widget.isZh
+                    ? '上次播放错误：$lastError'
+                    : 'Last playback error: $lastError')
+              : (widget.isZh
+                    ? '播放的歌曲会自动缓存为 .ogg 并支持离线下载。点击可重新检查。'
+                    : 'Tracks played now cache as .ogg for offline play & downloads.'))
+        : (widget.isZh
+              ? '未完成授权时会回退到 Widevine（无法离线缓存）。点击一键授权。'
+              : 'Not authorized yet (falling back to Widevine, no offline cache). Tap to authorize.');
+
+    return SettingsTile(
+      title: title,
+      subtitle: subtitle,
+      trailing: Icon(
+        authorized ? Icons.verified_rounded : Icons.login_rounded,
+        color: authorized ? colorScheme.primary : colorScheme.error,
+      ),
+      onTap: () async {
+        if (authorized) {
+          AppToast.show(
+            context,
+            widget.isZh
+                ? 'Desktop PlayPlay 已就绪'
+                : 'Desktop PlayPlay is ready',
+            icon: Icons.verified_rounded,
+            tone: ToastTone.success,
+          );
+          setState(() {});
+          return;
+        }
+        final ok = await PlayPlayAuthScreen.open(context);
+        if (!context.mounted) return;
+        setState(() {});
+        AppToast.show(
+          context,
+          ok
+              ? (widget.isZh
+                    ? 'Desktop PlayPlay 授权成功'
+                    : 'Desktop PlayPlay authorized!')
+              : (widget.isZh
+                    ? '授权未完成，请重试'
+                    : 'Authorization was not completed'),
+          icon: ok ? Icons.verified_rounded : Icons.warning_amber_rounded,
+          tone: ok ? ToastTone.success : ToastTone.warning,
+        );
+      },
     );
   }
 }

@@ -1250,6 +1250,7 @@ class PlaybackProvider extends ChangeNotifier
           if (generation != _loadGeneration) return;
         }
         _loadedTrackId = track.id;
+        onTrackMetadataCached?.call(track);
         _lastPositionEventAt = DateTime.now();
         _audioPlaybackInfo = audio.playbackInfo;
         _resumeAudio(track, generation);
