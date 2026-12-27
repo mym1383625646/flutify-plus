@@ -95,7 +95,7 @@ class _FlutifyMaterialAppState extends State<FlutifyMaterialApp> {
     );
 
     return MaterialApp(
-      title: 'Flutify',
+      title: 'Flutify+',
       debugShowCheckedModeBanner: false,
       showPerformanceOverlay: PerfFlags.overlay,
       scrollBehavior: settings.glassMaterial == GlassMaterial.hyper

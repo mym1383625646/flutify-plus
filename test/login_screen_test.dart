@@ -256,7 +256,7 @@ void main() {
   );
 
   testWidgets(
-    'non-macOS login layout is unchanged',
+    'non-macOS login keeps close button left and enables header dragging',
     (tester) async {
       await pumpLogin(tester, mac: false);
       expect(
@@ -264,9 +264,23 @@ void main() {
           of: find.byType(LoginScreen),
           matching: find.byType(WindowDragArea),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       expect(tester.getRect(loginBackButton()).left, 8);
+      const blank = Offset(260, 28);
+      await tester.dragFrom(
+        blank,
+        const Offset(60, 30),
+        kind: PointerDeviceKind.mouse,
+      );
+      await settle(tester);
+      expect(windowCalls, ['startDragging']);
+      windowCalls.clear();
+      await tester.tapAt(blank, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(blank, kind: PointerDeviceKind.mouse);
+      await settle(tester);
+      expect(windowCalls, ['isMaximized', 'maximize']);
     },
     variant: TargetPlatformVariant({
       TargetPlatform.windows,

@@ -599,7 +599,7 @@ class _WebLoginScreenState extends State<WebLoginScreen> {
     final scaffold = Scaffold(
       appBar: AppBar(
         title: Text(context.l10n.webLoginTitle),
-        flexibleSpace: macInset > 0
+        flexibleSpace: DesktopWindow.enabled
             ? const WindowDragArea(child: SizedBox.expand())
             : null,
         leading: IconButton(
@@ -754,14 +754,19 @@ class _LoginPopupPage extends StatelessWidget {
       }
     }
 
+    final captionInset = WindowFrame.floatingButtonsWidthOf(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(context.l10n.webLoginPopupTitle),
+        flexibleSpace: DesktopWindow.enabled
+            ? const WindowDragArea(child: SizedBox.expand())
+            : null,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           tooltip: context.l10n.commonClose,
           onPressed: close,
         ),
+        actions: [if (captionInset > 0) SizedBox(width: captionInset)],
       ),
       body: InAppWebView(
         windowId: action.windowId,

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -92,7 +93,7 @@ class DesktopWindow {
       size: saved?.rect.size ?? const Size(1360, 860),
       minimumSize: minimumSize,
       center: saved == null,
-      title: 'Flutify',
+      title: 'Flutify+',
       titleBarStyle: TitleBarStyle.hidden,
       // On macOS, keep the native traffic lights (red/yellow/green) floating at
       // the top left when the title bar is hidden; Windows / Linux draw all
@@ -101,6 +102,7 @@ class DesktopWindow {
     );
     await windowManager.waitUntilReadyToShow(options, () async {
       if (saved != null) await windowManager.setPosition(saved.rect.topLeft);
+      await windowManager.setResizable(true);
       await windowManager.show();
       await windowManager.focus();
       // Maximize must be called after the window is shown: maximizing before
@@ -411,11 +413,16 @@ class WindowDragArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!DesktopWindow.enabled) return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart: (_) => windowManager.startDragging(),
-      onDoubleTap: DesktopWindow.toggleMaximize,
-      child: child,
+    return MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 4)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onPanStart: (_) => windowManager.startDragging(),
+        onDoubleTap: DesktopWindow.toggleMaximize,
+        child: child,
+      ),
     );
   }
 }

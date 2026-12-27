@@ -41,6 +41,9 @@ class SnapLayout {
 
   // Whether a screen coordinate falls on the maximize button.
   bool HitTest(POINT screen) const;
+  // Returns Win32 resize hit-test code (HTLEFT..HTBOTTOMRIGHT) for window edges
+  // and corners when not maximized/fullscreen, or HTNOWHERE otherwise.
+  LRESULT HitTestBorder(POINT screen) const;
   void SetState(bool hovered, bool pressed);
 
   HWND top_level_;

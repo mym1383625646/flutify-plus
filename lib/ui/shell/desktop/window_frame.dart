@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../shell_breakpoints.dart';
 import 'desktop_window.dart';
@@ -118,11 +119,18 @@ class _FrameBody extends StatelessWidget {
         }
         if (wide) {
           if (macButtons) return child!;
-          return Stack(
-            children: [
-              Positioned.fill(child: child!),
-              const Positioned(top: 0, right: 0, child: WindowCaptionButtons()),
-            ],
+          return DragToResizeArea(
+            resizeEdgeSize: 6,
+            child: Stack(
+              children: [
+                Positioned.fill(child: child!),
+                const Positioned(
+                  top: 0,
+                  right: 0,
+                  child: WindowCaptionButtons(),
+                ),
+              ],
+            ),
           );
         }
         // Below the title strip is the "phone screen": the MediaQuery size is
@@ -132,7 +140,7 @@ class _FrameBody extends StatelessWidget {
             ? WindowFrame.captionHeightMac
             : WindowFrame.captionHeight;
         final screen = Size(media.size.width, media.size.height - stripHeight);
-        return Column(
+        final narrow = Column(
           children: [
             _CaptionStrip(mac: macButtons),
             Expanded(
@@ -143,6 +151,9 @@ class _FrameBody extends StatelessWidget {
             ),
           ],
         );
+        return macButtons
+            ? narrow
+            : DragToResizeArea(resizeEdgeSize: 6, child: narrow);
       },
     );
   }
@@ -163,7 +174,7 @@ class _CaptionStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final title = Text(
-      'Flutify',
+      'Flutify+',
       style: theme.textTheme.labelMedium?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
         fontWeight: FontWeight.w600,

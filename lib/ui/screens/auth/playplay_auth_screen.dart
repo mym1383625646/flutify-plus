@@ -10,6 +10,8 @@ import '../../../services/auth/auth_constants.dart';
 import '../../../services/auth/playplay_desktop_auth_service.dart';
 import '../../../services/auth/web_login_flow.dart';
 import '../../../services/eme/eme_player.dart';
+import '../../shell/desktop/desktop_window.dart';
+import '../../shell/desktop/window_frame.dart';
 import '../../widgets/flutify_progress.dart';
 
 /// Lightweight screen that authorizes Spotify Desktop OAuth2 PKCE + DPoP
@@ -119,15 +121,20 @@ class _PlayPlayAuthScreenState extends State<PlayPlayAuthScreen> {
   @override
   Widget build(BuildContext context) {
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final captionInset = WindowFrame.floatingButtonsWidthOf(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(
           isZh ? 'Desktop PlayPlay 授权' : 'Authorize Desktop PlayPlay',
         ),
+        flexibleSpace: DesktopWindow.enabled
+            ? const WindowDragArea(child: SizedBox.expand())
+            : null,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           onPressed: () => _finish(false),
         ),
+        actions: [if (captionInset > 0) SizedBox(width: captionInset)],
       ),
       body: Column(
         children: [

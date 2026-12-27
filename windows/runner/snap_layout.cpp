@@ -1,5 +1,7 @@
 #include "snap_layout.h"
 
+#include <algorithm>
+#include <cmath>
 #include <flutter/standard_method_codec.h>
 #include <windowsx.h>
 
@@ -65,7 +67,9 @@ LRESULT CALLBACK SnapLayout::ViewProc(HWND hwnd, UINT message, WPARAM wparam, LP
     POINT pt{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     // Let the top-level window decide (HTTRANSPARENT only passes through to
     // windows on the same thread)
-    if (self->HitTest(pt)) return HTTRANSPARENT;
+    if (self->HitTest(pt) || self->HitTestBorder(pt) != HTNOWHERE) {
+      return HTTRANSPARENT;
+    }
   }
   return CallWindowProc(self->view_proc_, hwnd, message, wparam, lparam);
 }
@@ -78,6 +82,41 @@ bool SnapLayout::HitTest(POINT screen) const {
   const double x = pt.x / scale;
   const double y = pt.y / scale;
   return x >= left_ && x < left_ + width_ && y >= top_ && y < top_ + height_;
+}
+
+LRESULT SnapLayout::HitTestBorder(POINT screen) const {
+  if (!IsWindow(top_level_) || IsZoomed(top_level_)) return HTNOWHERE;
+  RECT wr{};
+  if (!GetWindowRect(top_level_, &wr)) return HTNOWHERE;
+  HMONITOR mon = MonitorFromWindow(top_level_, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (GetMonitorInfo(mon, &mi) &&
+      wr.left <= mi.rcMonitor.left &&
+      wr.top <= mi.rcMonitor.top &&
+      wr.right >= mi.rcMonitor.right &&
+      wr.bottom >= mi.rcMonitor.bottom) {
+    return HTNOWHERE;
+  }
+  const UINT dpi = GetDpiForWindow(top_level_);
+  const double scale = dpi > 0 ? (dpi / 96.0) : 1.0;
+  const int border = std::max(6, static_cast<int>(std::lround(7.0 * scale)));
+  const int top_border = std::max(5, static_cast<int>(std::lround(5.0 * scale)));
+
+  const bool left = screen.x >= wr.left && screen.x < wr.left + border;
+  const bool right = screen.x < wr.right && screen.x >= wr.right - border;
+  const bool top = screen.y >= wr.top && screen.y < wr.top + top_border;
+  const bool bottom = screen.y < wr.bottom && screen.y >= wr.bottom - border;
+
+  if (top && left) return HTTOPLEFT;
+  if (top && right) return HTTOPRIGHT;
+  if (bottom && left) return HTBOTTOMLEFT;
+  if (bottom && right) return HTBOTTOMRIGHT;
+  if (left) return HTLEFT;
+  if (right) return HTRIGHT;
+  if (top) return HTTOP;
+  if (bottom) return HTBOTTOM;
+  return HTNOWHERE;
 }
 
 void SnapLayout::SetState(bool hovered, bool pressed) {
@@ -95,7 +134,12 @@ std::optional<LRESULT> SnapLayout::HandleTopLevel(HWND hwnd, UINT message, WPARA
   switch (message) {
     case WM_NCHITTEST: {
       POINT pt{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      const LRESULT border = HitTestBorder(pt);
+      if (border == HTTOP || border == HTTOPLEFT || border == HTTOPRIGHT) {
+        return border;
+      }
       if (HitTest(pt)) return HTMAXBUTTON;
+      if (border != HTNOWHERE) return border;
       break;
     }
     case WM_NCMOUSEMOVE:

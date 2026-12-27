@@ -139,17 +139,17 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final macTitlebar =
+    final wideWindow =
         DesktopWindow.enabled &&
-        DesktopWindow.macNativeWindow &&
         ShellBreakpoints.isDesktop(MediaQuery.sizeOf(context).width);
+    final macTitlebar = wideWindow && DesktopWindow.macNativeWindow;
 
     return PopScope(
       child: Scaffold(
         body: Stack(
           children: [
             const AmbientGlow(),
-            if (macTitlebar)
+            if (wideWindow)
               const Positioned(
                 top: 0,
                 left: 0,

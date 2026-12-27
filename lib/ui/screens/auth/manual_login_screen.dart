@@ -8,6 +8,8 @@ import '../../../providers/auth_provider.dart';
 import '../../../services/auth/manual_login_input.dart';
 import '../../../services/auth/web_token_exception.dart';
 import '../../../services/auth/web_token_service.dart';
+import '../../shell/desktop/desktop_window.dart';
+import '../../shell/desktop/window_frame.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/flutify_progress.dart';
 import 'web_login_screen.dart' show WebLoginResult;
@@ -110,9 +112,13 @@ class _ManualLoginScreenState extends State<ManualLoginScreen> {
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: colorScheme.onSurfaceVariant,
     );
+    final captionInset = WindowFrame.floatingButtonsWidthOf(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.manualLoginTitle),
+        flexibleSpace: DesktopWindow.enabled
+            ? const WindowDragArea(child: SizedBox.expand())
+            : null,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           tooltip: l10n.commonClose,
@@ -120,6 +126,7 @@ class _ManualLoginScreenState extends State<ManualLoginScreen> {
               ? null
               : () => Navigator.of(context, rootNavigator: true).pop(),
         ),
+        actions: [if (captionInset > 0) SizedBox(width: captionInset)],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
