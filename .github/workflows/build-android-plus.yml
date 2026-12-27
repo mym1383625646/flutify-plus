@@ -82,7 +82,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart
 
       - name: Configure release signing key
         env:
@@ -275,13 +275,61 @@ jobs:
           $SHA_SETUP  FlutifyPlus-windows-x64-setup.exe
           $SHA_ZIP  FlutifyPlus-windows-x64-portable.zip
           EOF
-          cat <<'EOF' > release_notes.md
+
+          # Automatically generate per-release changelog from git/GitHub compare
+          PREV_TAG=$(gh api "repos/${{ github.repository }}/releases?per_page=10" --jq '[.[] | select(.draft == false)] | .[0].tag_name // ""' 2>/dev/null || true)
+          if [[ -n "$PREV_TAG" ]]; then
+            COMMITS_MD=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' 2>/dev/null || true)
+            FILES_MD=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '[.files[].filename] | .[:25] | map("- `\(.)`") | join("\n")' 2>/dev/null || true)
+            FILE_COUNT=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '.files | length' 2>/dev/null || echo "0")
+            if [[ -n "$COMMITS_MD" ]]; then
+              {
+                echo "### What's Changed in \`$TAG\`"
+                echo ""
+                echo "$COMMITS_MD"
+                if [[ -n "$FILES_MD" ]]; then
+                  echo ""
+                  echo "<details><summary>Changed files (${FILE_COUNT})</summary>"
+                  echo ""
+                  echo "$FILES_MD"
+                  if [[ "$FILE_COUNT" -gt 25 ]]; then
+                    echo "- ...and $((FILE_COUNT - 25)) more files"
+                  fi
+                  echo ""
+                  echo "</details>"
+                fi
+                echo ""
+                echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
+                echo ""
+                echo "---"
+                echo ""
+              } > changes_section.md
+            else
+              echo "" > changes_section.md
+            fi
+          else
+            COMMIT_SUBJ=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}" --jq '.commit.message | split("\n")[0]' 2>/dev/null || echo "Build $TAG")
+            {
+              echo "### What's Changed in \`$TAG\`"
+              echo ""
+              echo "- \`${{ github.sha }}\` $COMMIT_SUBJ"
+              echo ""
+              echo "---"
+              echo ""
+            } > changes_section.md
+          fi
+
+          cat <<'EOF' > release_notes_base.md
           > **Pre-release** build of **Flutify+** for **Android (`arm64-v8a`)** and **Windows (`x64`)**, installable side-by-side with official [Flutify](https://github.com/is-hp-is-mad/Flutify).
 
           ### Added Features & Fixes
-          - **Side-by-side install**:
-            - Android: separate package ID (`com.flutify.music.flutify_plus`), name (`Flutify+`), notification channel, and release signing.
+          - **Side-by-side install & in-place updates**:
+            - Android: separate package ID (`com.flutify.music.flutify_plus`), name (`Flutify+`), notification channel, and **fixed release signing key** (updates from `v1.0.15-plus-pre` onward install directly on top of the previous version without uninstalling).
             - Windows: separate binary (`FlutifyPlus.exe`), window/AUMID/protocol handler (`Flutify+` / `FlutifyPlus`), installer AppId, and isolated AppData (`%APPDATA%\FlutifyPlus\FlutifyPlus`).
+          - **Playlist Recommendations + 30s Preview**: bottom-of-playlist recommendation section (radio-based with Refresh & `+` quick-add) and independent 30-second audio preview playback with progress ring.
+          - **Save Queue as Playlist**: save the current playback queue (now playing + queued + up next, deduplicated) into a new playlist in 1 tap.
+          - **Duplicate Track Cleaner & Playlist Merger**: scan and remove duplicate tracks (keeping the first occurrence), or merge any two playlists into the current playlist or a brand-new playlist.
+          - **Automatic per-release changelog**: every release automatically lists exact commits and changed files at the top of both GitHub Releases and the in-app update dialog.
           - **Offline Cache Play**: PlayPlay v5 `.ogg` tracks are indexed automatically with full metadata and play offline before network/region checks.
           - **Permanent In-App Downloads**: isolated `offline_downloads/` folder (immune to LRU cache eviction), track `⋮` menu & playlist download-all actions, progress badges, `Library → Downloads & Cache` screen, and Storage controls.
           - **Play Cache management & offline performance**: delete individual tracks from Play cache (trash button, swipe-to-delete, `⋮` menu) or clear all cached tracks, memoized index lookups with zero disk I/O during UI builds, cover prefetch on index, and instant offline playback start (bypasses Connect/preload delays).
@@ -303,6 +351,7 @@ jobs:
 
           - **Commit**: `__COMMIT__`
           EOF
+          cat changes_section.md release_notes_base.md > release_notes.md
           sed -i \
             -e "s/__SHA_APK__/$SHA_APK/g" \
             -e "s/__SHA_SETUP__/$SHA_SETUP/g" \
@@ -319,4 +368,4 @@ jobs:
             --prerelease \
             --title "Flutify+ v1.0.${{ github.run_number }} (Android & Windows Pre-release)" \
             --notes-file release_notes.md
-          rm -f release_notes.md
+          rm -f changes_section.md release_notes_base.md release_notes.md

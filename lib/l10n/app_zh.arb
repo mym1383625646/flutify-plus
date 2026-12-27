@@ -2521,5 +2521,85 @@
         "type": "String"
       }
     }
-  }
+  },
+  "queueSaveAsPlaylist": "保存为歌单",
+  "@queueSaveAsPlaylist": {
+    "description": "Button in queue to save current queue as a new playlist"
+  },
+  "queuePlaylistDefaultName": "{name}（队列）",
+  "@queuePlaylistDefaultName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toastQueueSavedAsPlaylist": "已将 {count} 首歌曲保存到「{name}」",
+  "@toastQueueSavedAsPlaylist": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toastPlaylistActionFailed": "歌单操作失败",
+  "playlistRemoveDuplicates": "移除重复歌曲",
+  "playlistNoDuplicates": "未发现重复歌曲",
+  "playlistRemoveDuplicatesConfirm": "从此歌单移除 {count} 首重复歌曲？每首歌会保留第一次出现的位置。",
+  "@playlistRemoveDuplicatesConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistDuplicatesRemoved": "已移除 {count} 首重复歌曲",
+  "@playlistDuplicatesRemoved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistMerge": "与歌单合并",
+  "playlistMergeTitle": "与其他歌单合并",
+  "playlistMergeNoOther": "没有其他可合并的歌单",
+  "playlistMergeAddHere": "将不重复曲目添加到当前歌单",
+  "playlistMergeCreateNew": "新建合并歌单",
+  "playlistMergeNoNewTracks": "该歌单的所有曲目都已存在于当前歌单中",
+  "playlistMergedIntoCurrent": "已向当前歌单添加 {count} 首新曲目",
+  "@playlistMergedIntoCurrent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistMergedNewCreated": "已创建「{name}」（共 {count} 首）",
+  "@playlistMergedNewCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistRecommendedTitle": "为你推荐",
+  "playlistRecommendedSubtitle": "根据此歌单中的歌曲推荐",
+  "playlistRecommendedRefresh": "换一批",
+  "playlistRecommendedEmpty": "暂无推荐歌曲",
+  "playlistRecommendedAdded": "已将「{title}」添加到歌单",
+  "@playlistRecommendedAdded": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistPreviewUnavailable": "此歌曲暂无试听片段"
 }

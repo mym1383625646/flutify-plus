@@ -63,6 +63,19 @@ class SessionLibrarySource implements LibrarySource {
       _current.addTrackToPlaylist(playlistUri, track);
 
   @override
+  Future<void> addTracksToPlaylist(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+  ) => _current.addTracksToPlaylist(playlistUri, tracks);
+
+  @override
+  Future<void> removePlaylistItemsAtPositions(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+    List<int> positions,
+  ) => _current.removePlaylistItemsAtPositions(playlistUri, tracks, positions);
+
+  @override
   Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved) =>
       _current.setPlaylistSaved(playlist, saved);
 

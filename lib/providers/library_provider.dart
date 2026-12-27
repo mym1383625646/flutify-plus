@@ -10,6 +10,7 @@ import '../models/playlist.dart';
 import '../models/track.dart';
 import '../services/backup/backup_ports.dart';
 import '../services/library/library_source.dart';
+import '../services/playlist/playlist_tools.dart';
 import '../services/storage/library_cache_store.dart';
 
 /// Your Library: liked songs, saved playlists, followed artists, saved
@@ -776,6 +777,158 @@ class LibraryProvider extends ChangeNotifier implements BackupLibraryPort {
     _persistPlaylists();
     notifyListeners();
     return true;
+  }
+
+  /// Creates a playlist populated with [tracks] (in the Spotify account when
+  /// signed in, or locally otherwise). Returns null if the remote creation
+  /// fails.
+  Future<SpotifyPlaylist?> createPlaylistWithTracks(
+    String name,
+    List<SpotifyTrack> tracks,
+  ) async {
+    final trimmed = name.trim().isEmpty
+        ? 'My Playlist #${ownPlaylists.length + 1}'
+        : name.trim();
+    final source = _source;
+    if (source != null && source.isSignedIn) {
+      try {
+        final uri = await source.createPlaylist(trimmed, tracks);
+        final created = SpotifyPlaylist(
+          id: uri.split(':').last,
+          name: trimmed,
+          uri: uri,
+          ownerName: _userName,
+          images: tracks.isNotEmpty
+              ? (tracks.first.album?.images ?? const [])
+              : const [],
+          tracks: tracks,
+          totalTracks: tracks.length,
+        );
+        if (!_disposed) {
+          _remotePlaylists = [created, ..._remotePlaylists];
+          _rebuildPlaylists();
+          notifyListeners();
+        }
+        return created;
+      } catch (e) {
+        debugPrint('[library] 新建带曲目歌单失败：$e');
+        return null;
+      }
+    }
+
+    final base = createPlaylist(trimmed);
+    if (tracks.isEmpty) return base;
+    final index = _localPlaylists.indexWhere((p) => p.id == base.id);
+    if (index == -1) return base;
+    final now = DateTime.now();
+    final seeded = [for (final t in tracks) t.copyWith(addedAt: now)];
+    final updated = _localPlaylists[index].copyWith(
+      tracks: seeded,
+      totalTracks: seeded.length,
+      images: seeded.first.album?.images,
+    );
+    _localPlaylists = [..._localPlaylists]..[index] = updated;
+    _rebuildPlaylists();
+    _persistPlaylists();
+    notifyListeners();
+    return updated;
+  }
+
+  /// Appends [tracks] to either a local or account playlist.
+  /// Returns number of tracks added, or `-1` on remote failure.
+  Future<int> addTracksToAccountOrLocalPlaylist(
+    SpotifyPlaylist playlist,
+    List<SpotifyTrack> tracks,
+  ) async {
+    if (tracks.isEmpty) return 0;
+    if (isOwnPlaylist(playlist.id)) {
+      var added = 0;
+      for (final track in tracks) {
+        if (addTrackToPlaylist(playlist.id, track)) added++;
+      }
+      return added;
+    }
+    final source = _source;
+    if (source == null || !source.isSignedIn) return -1;
+    final uri = playlist.uri.isNotEmpty
+        ? playlist.uri
+        : 'spotify:playlist:${playlist.id}';
+    try {
+      await source.addTracksToPlaylist(uri, tracks);
+    } catch (e) {
+      debugPrint('[library] 批量添加到歌单失败：$e');
+      return -1;
+    }
+    if (!_disposed) {
+      final index = _remotePlaylists.indexWhere((p) => p.id == playlist.id);
+      if (index >= 0) {
+        final current = _remotePlaylists[index];
+        _remotePlaylists = [
+          ..._remotePlaylists.sublist(0, index),
+          current.copyWith(totalTracks: current.totalTracks + tracks.length),
+          ..._remotePlaylists.sublist(index + 1),
+        ];
+        _rebuildPlaylists();
+        notifyListeners();
+      }
+    }
+    return tracks.length;
+  }
+
+  /// Removes duplicate occurrences from [playlist] based on [currentTracks],
+  /// keeping the first occurrence of each song. Returns the number removed,
+  /// `0` when none existed, or `-1` on remote failure.
+  Future<int> removeDuplicatesFromPlaylist(
+    SpotifyPlaylist playlist,
+    List<SpotifyTrack> currentTracks,
+  ) async {
+    final dedupe = findPlaylistDuplicates(currentTracks);
+    if (dedupe.duplicateCount == 0) return 0;
+    if (isOwnPlaylist(playlist.id)) {
+      final index = _localPlaylists.indexWhere((p) => p.id == playlist.id);
+      if (index == -1) return 0;
+      _localPlaylists = [..._localPlaylists]
+        ..[index] = _localPlaylists[index].copyWith(
+          tracks: dedupe.uniqueTracks,
+          totalTracks: dedupe.uniqueTracks.length,
+        );
+      _rebuildPlaylists();
+      _persistPlaylists();
+      notifyListeners();
+      return dedupe.duplicateCount;
+    }
+    final source = _source;
+    if (source == null || !source.isSignedIn) return -1;
+    final uri = playlist.uri.isNotEmpty
+        ? playlist.uri
+        : 'spotify:playlist:${playlist.id}';
+    try {
+      await source.removePlaylistItemsAtPositions(
+        uri,
+        currentTracks,
+        dedupe.duplicateIndices,
+      );
+    } catch (e) {
+      debugPrint('[library] 移除歌单重复歌曲失败：$e');
+      return -1;
+    }
+    if (!_disposed) {
+      final index = _remotePlaylists.indexWhere((p) => p.id == playlist.id);
+      if (index >= 0) {
+        final current = _remotePlaylists[index];
+        _remotePlaylists = [
+          ..._remotePlaylists.sublist(0, index),
+          current.copyWith(
+            tracks: current.tracks.isEmpty ? current.tracks : dedupe.uniqueTracks,
+            totalTracks: dedupe.uniqueTracks.length,
+          ),
+          ..._remotePlaylists.sublist(index + 1),
+        ];
+        _rebuildPlaylists();
+        notifyListeners();
+      }
+    }
+    return dedupe.duplicateCount;
   }
 
   void removeTrackFromPlaylist(String playlistId, String trackId) {

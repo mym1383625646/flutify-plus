@@ -187,6 +187,46 @@ class MockLibrarySource implements LibrarySource {
   }
 
   @override
+  Future<void> addTracksToPlaylist(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+  ) async {
+    final list = _playlistTracks[playlistUri];
+    final pl = _playlistsByUri[playlistUri];
+    if (list == null || pl == null) {
+      throw const LibrarySourceException('歌单不存在');
+    }
+    list.addAll(tracks);
+    _playlistsByUri[playlistUri] = pl.copyWith(
+      tracks: List.unmodifiable(list),
+      totalTracks: list.length,
+    );
+  }
+
+  @override
+  Future<void> removePlaylistItemsAtPositions(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+    List<int> positions,
+  ) async {
+    final list = _playlistTracks[playlistUri];
+    final pl = _playlistsByUri[playlistUri];
+    if (list == null || pl == null) {
+      throw const LibrarySourceException('歌单不存在');
+    }
+    final sorted = positions.toSet().toList()..sort((a, b) => b.compareTo(a));
+    for (final pos in sorted) {
+      if (pos >= 0 && pos < list.length) {
+        list.removeAt(pos);
+      }
+    }
+    _playlistsByUri[playlistUri] = pl.copyWith(
+      tracks: List.unmodifiable(list),
+      totalTracks: list.length,
+    );
+  }
+
+  @override
   Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved) async {
     if (saved) {
       _playlistsByUri[playlist.uri] = playlist;

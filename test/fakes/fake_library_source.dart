@@ -101,6 +101,26 @@ class FakeLibrarySource implements LibrarySource {
     writes.add('add:$playlistUri:${track.id}');
   }
 
+  @override
+  Future<void> addTracksToPlaylist(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+  ) async {
+    if (writeError != null) throw writeError!;
+    writes.add('addBatch:$playlistUri:${tracks.map((t) => t.id).join(',')}');
+  }
+
+  @override
+  Future<void> removePlaylistItemsAtPositions(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+    List<int> positions,
+  ) async {
+    if (writeError != null) throw writeError!;
+    final sorted = positions.toSet().toList()..sort((a, b) => b.compareTo(a));
+    writes.add('removePos:$playlistUri:${sorted.join(',')}');
+  }
+
   /// When set, [setPlaylistSaved] throws this exception (takes precedence over
   /// [writeError]).
   Object? playlistSaveError;

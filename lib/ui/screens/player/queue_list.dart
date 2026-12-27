@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButtonStyle;
 import 'package:provider/provider.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../providers/library_provider.dart';
 import '../../../providers/playback_provider.dart';
+import '../../../services/playlist/playlist_tools.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/content_bottom_spacer.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/create_playlist_dialog.dart';
+import '../../widgets/toast/app_toast.dart';
 
 /// Queue list: now playing / next in queue / up next (from the context).
 ///
@@ -30,11 +38,60 @@ class QueueList extends StatelessWidget {
     final upNext = playback.upNext;
     final ctx = playback.playbackContext;
     final l10n = context.l10n;
+    final queueTracks = buildQueueSnapshotTracks(
+      current: current,
+      userQueue: [for (final e in userQueue) e.track],
+      upNext: [for (final e in upNext) e.track],
+    );
+
+    Future<void> saveQueueAsPlaylist() async {
+      if (queueTracks.isEmpty) return;
+      final defaultName = ctx.name.isNotEmpty
+          ? l10n.queuePlaylistDefaultName(ctx.name)
+          : l10n.createPlaylistDefaultName;
+      final name = await CreatePlaylistDialog.show(
+        context,
+        initialName: defaultName,
+      );
+      if (name == null || !context.mounted) return;
+      final library = context.read<LibraryProvider?>();
+      if (library == null) return;
+      final created = await library.createPlaylistWithTracks(name, queueTracks);
+      if (!context.mounted) return;
+      if (created != null) {
+        AppToast.show(
+          context,
+          l10n.toastQueueSavedAsPlaylist(created.name, queueTracks.length),
+          icon: Icons.playlist_add_check_rounded,
+          tone: ToastTone.success,
+        );
+      } else {
+        AppToast.show(
+          context,
+          l10n.toastPlaylistActionFailed,
+          icon: Icons.error_outline_rounded,
+          tone: ToastTone.error,
+        );
+      }
+    }
+
+    final saveAction = queueTracks.isNotEmpty
+        ? AppButton.icon(
+            style: M3EButtonStyle.text,
+            onPressed: () => unawaited(saveQueueAsPlaylist()),
+            icon: const Icon(Icons.playlist_add_rounded, size: 18),
+            label: Text(l10n.queueSaveAsPlaylist),
+          )
+        : null;
 
     return CustomScrollView(
       slivers: [
         if (current != null) ...[
-          _SectionHeader(title: l10n.nowPlaying, padding: horizontalPadding),
+          _SectionHeader(
+            title: l10n.nowPlaying,
+            padding: horizontalPadding,
+            action: saveAction,
+          ),
           SliverToBoxAdapter(
             child: _QueueRow(
               coverUrl: current.coverUrl,

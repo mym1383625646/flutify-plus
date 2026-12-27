@@ -191,15 +191,80 @@ class WebApiLibrarySource implements LibrarySource {
 
   @override
   Future<void> addTrackToPlaylist(String playlistUri, SpotifyTrack track) =>
-      _send(
+      addTracksToPlaylist(playlistUri, [track]);
+
+  @override
+  Future<void> addTracksToPlaylist(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+  ) async {
+    if (tracks.isEmpty) return;
+    final id = playlistUri.split(':').last;
+    final uris = [
+      for (final t in tracks)
+        if ((t.uri.isNotEmpty
+                ? t.uri
+                : (t.id.isEmpty ? '' : 'spotify:track:${t.id}'))
+            case final u
+            when u.startsWith('spotify:track:') ||
+                u.startsWith('spotify:episode:'))
+          u,
+    ];
+    for (var i = 0; i < uris.length; i += 100) {
+      await _send(
         'POST',
-        '/playlists/${Uri.encodeComponent(playlistUri.split(':').last)}/tracks',
+        '/playlists/${Uri.encodeComponent(id)}/tracks',
         body: {
-          'uris': [
-            track.uri.isNotEmpty ? track.uri : 'spotify:track:${track.id}',
+          'uris': uris.sublist(
+            i,
+            i + 100 > uris.length ? uris.length : i + 100,
+          ),
+        },
+      );
+    }
+  }
+
+  @override
+  Future<void> removePlaylistItemsAtPositions(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+    List<int> positions,
+  ) async {
+    final validPositions =
+        <int>{
+            for (final pos in positions)
+              if (pos >= 0 && pos < tracks.length) pos,
+          }.toList()
+          ..sort();
+    if (validPositions.isEmpty) return;
+    final grouped = <String, List<int>>{};
+    for (final pos in validPositions) {
+      final t = tracks[pos];
+      final uri = t.uri.isNotEmpty
+          ? t.uri
+          : (t.id.isEmpty ? '' : 'spotify:track:${t.id}');
+      if (uri.isEmpty) continue;
+      grouped.putIfAbsent(uri, () => []).add(pos);
+    }
+    if (grouped.isEmpty) return;
+    final id = playlistUri.split(':').last;
+    final entries = grouped.entries.toList();
+    for (var i = 0; i < entries.length; i += 100) {
+      final batch = entries.sublist(
+        i,
+        i + 100 > entries.length ? entries.length : i + 100,
+      );
+      await _send(
+        'DELETE',
+        '/playlists/${Uri.encodeComponent(id)}/tracks',
+        body: {
+          'tracks': [
+            for (final e in batch) {'uri': e.key, 'positions': e.value},
           ],
         },
       );
+    }
+  }
 
   @override
   Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved) => _send(

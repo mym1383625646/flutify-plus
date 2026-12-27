@@ -418,6 +418,141 @@ class DesktopLibrarySource implements LibrarySource {
   }
 
   @override
+  Future<void> addTracksToPlaylist(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+  ) async {
+    if (tracks.isEmpty) return;
+    if (!isSignedIn) {
+      throw const LibrarySourceException(
+        '未登录，无法同步到 Spotify 账号',
+        null,
+        LibraryErrorKind.notSignedIn,
+      );
+    }
+    final uris = [for (final t in tracks) ?_trackUri(t)];
+    if (uris.isEmpty) return;
+    final playlistId = playlistUri.split(':').last;
+    for (var i = 0; i < uris.length; i += _addBatch) {
+      final batch = uris.sublist(i, min(i + _addBatch, uris.length));
+      Object? primaryError;
+      try {
+        await _data.addToPlaylist(playlistUri, batch);
+        continue;
+      } catch (e) {
+        primaryError = e;
+      }
+      if (playlistId.isEmpty) {
+        throw LibrarySourceException(
+          '添加到歌单失败：$primaryError',
+          null,
+          LibraryErrorKind.writeFailed,
+          '$primaryError',
+        );
+      }
+      final res = await _client.post(
+        Uri.parse('$_spclient/playlist/v2/playlist/$playlistId/changes'),
+        headers: {
+          ...await _headers(),
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'deltas': [
+            {
+              'ops': [
+                {
+                  'kind': 'ADD',
+                  'add': {
+                    'addLast': true,
+                    'items': [for (final u in batch) _rootlistItem(u)],
+                  },
+                },
+              ],
+              'info': _changeInfo,
+            },
+          ],
+        }),
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw LibrarySourceException(
+          '添加到歌单失败',
+          res.statusCode,
+          LibraryErrorKind.writeFailed,
+          httpErrorDetail(res),
+        );
+      }
+    }
+  }
+
+  @override
+  Future<void> removePlaylistItemsAtPositions(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+    List<int> positions,
+  ) async {
+    if (!isSignedIn) {
+      throw const LibrarySourceException(
+        '未登录，无法同步到 Spotify 账号',
+        null,
+        LibraryErrorKind.notSignedIn,
+      );
+    }
+    final validPositions =
+        <int>{
+            for (final pos in positions)
+              if (pos >= 0 && pos < tracks.length) pos,
+          }.toList()
+          ..sort((a, b) => b.compareTo(a));
+    if (validPositions.isEmpty) return;
+
+    final playlistId = playlistUri.split(':').last;
+    if (playlistId.isEmpty) {
+      throw const LibrarySourceException(
+        '歌单链接无效，无法删除重复歌曲',
+        null,
+        LibraryErrorKind.writeFailed,
+      );
+    }
+    for (var i = 0; i < validPositions.length; i += _addBatch) {
+      final batch = validPositions.sublist(
+        i,
+        min(i + _addBatch, validPositions.length),
+      );
+      final res = await _client.post(
+        Uri.parse('$_spclient/playlist/v2/playlist/$playlistId/changes'),
+        headers: {
+          ...await _headers(),
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'deltas': [
+            {
+              'ops': [
+                for (final pos in batch)
+                  {
+                    'kind': 'REM',
+                    'rem': {'fromIndex': pos, 'length': 1},
+                  },
+              ],
+              'info': _changeInfo,
+            },
+          ],
+        }),
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw LibrarySourceException(
+          '从歌单移除重复歌曲失败',
+          res.statusCode,
+          LibraryErrorKind.writeFailed,
+          httpErrorDetail(res),
+        );
+      }
+    }
+  }
+
+  @override
   Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved) async {
     if (!_hasUsername) {
       throw const LibrarySourceException(

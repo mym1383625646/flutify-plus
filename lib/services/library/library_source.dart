@@ -51,6 +51,22 @@ abstract class LibrarySource {
   /// (throws [LibrarySourceException] when the write fails).
   Future<void> addTrackToPlaylist(String playlistUri, SpotifyTrack track);
 
+  /// Appends [tracks] to the end of the account playlist [playlistUri]
+  /// in batches (throws [LibrarySourceException] when a write fails).
+  Future<void> addTracksToPlaylist(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+  );
+
+  /// Removes items at 0-based [positions] from the account playlist
+  /// [playlistUri]. [tracks] is the ordered playlist snapshot matching those
+  /// positions.
+  Future<void> removePlaylistItemsAtPositions(
+    String playlistUri,
+    List<SpotifyTrack> tracks,
+    List<int> positions,
+  );
+
   /// Adds / removes a playlist in the account's library (rootlist; same as
   /// the official client's "Add to Your Library").
   Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved);
