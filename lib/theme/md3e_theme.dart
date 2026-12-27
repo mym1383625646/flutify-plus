@@ -279,7 +279,11 @@ class MD3ETheme {
                 TargetPlatform.linux: _NoTransitionsBuilder(),
               },
             )
-          : null,
+          : const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+              },
+            ),
 
       // App Bar Theme
       appBarTheme: AppBarTheme(
@@ -543,6 +547,7 @@ class _HyperPageTransitions extends PageTransitionsBuilder {
       curve: _curve,
       reverseCurve: _curve.flipped,
     );
+    final cachedChild = RepaintBoundary(child: child);
     return ClipRect(
       child: SlideTransition(
         position: Tween(
@@ -556,15 +561,23 @@ class _HyperPageTransitions extends PageTransitionsBuilder {
           ).animate(leave),
           child: AnimatedBuilder(
             animation: leave,
-            child: child,
+            child: cachedChild,
             builder: (_, child) => leave.value <= 0
                 ? child!
-                : ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      Colors.black.withValues(alpha: 0.2 * leave.value),
-                      BlendMode.srcATop,
-                    ),
-                    child: child,
+                : Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      child!,
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: ColoredBox(
+                            color: Colors.black.withValues(
+                              alpha: 0.2 * leave.value,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ),

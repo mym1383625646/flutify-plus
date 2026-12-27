@@ -415,11 +415,16 @@ class _MainShellState extends State<MainShell> {
     index: _currentIndex,
     children: [
       for (var i = 0; i < _roots.length; i++)
-        TabNavigator(
-          navigatorKey: _navigatorKeys[i],
-          root: _roots[i],
-          active: i == _currentIndex,
-          observers: [_histories[i]],
+        TickerMode(
+          enabled: i == _currentIndex,
+          child: RepaintBoundary(
+            child: TabNavigator(
+              navigatorKey: _navigatorKeys[i],
+              root: _roots[i],
+              active: i == _currentIndex,
+              observers: [_histories[i]],
+            ),
+          ),
         ),
     ],
   );

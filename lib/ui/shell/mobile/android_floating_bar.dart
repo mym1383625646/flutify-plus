@@ -557,6 +557,7 @@ class _AndroidFloatingBarState extends State<AndroidFloatingBar>
                 size: capsuleOpen.inflate(4 * lift).size,
                 lift: lift.clamp(0.0, 1.0),
                 refract:
+                    _drag != null &&
                     !transitioning &&
                     !tokens.powerSaving &&
                     !PerfFlags.noBackdrop &&

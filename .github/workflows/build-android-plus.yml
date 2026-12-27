@@ -82,7 +82,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart
 
       - name: Configure release signing key
         env:
@@ -284,6 +284,7 @@ jobs:
           - **Add-to-Playlist fix**: Spotify account playlists now appear immediately in the Android `⋮` menu with `spclient` fallback.
           - **Stop playback on app close (Android)**: swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under Settings → Playback → Stop playback when app is closed; minimizing with Home still plays in the background).
           - **Windows window resize & move fix**: native Win32 DPI-aware edge/corner resize hit-testing (`WM_NCHITTEST`) + `DragToResizeArea` fallback, lower drag threshold (`4px`), and `WindowDragArea` enabled on Windows across all screens (Login, Web Login, PlayPlay Auth, Manual Login, Main Shell).
+          - **Android page & tab switching smoothness**: replaced full-screen `ColorFiltered` saveLayer in page transitions with `RepaintBoundary` + lightweight scrim, enabled Material 3 `FadeForwards` transitions on Android, grouped bottom-bar `BackdropFilter`s under `BackdropGroup` (single GPU readback per frame), restricted floating-bar `RawMagnifier` to active drags, and isolated offscreen tabs with `TickerMode` + `RepaintBoundary`.
           - **English default UI**: defaults to `en` (Dart & Android strings).
 
           ### Build Info & SHA-256

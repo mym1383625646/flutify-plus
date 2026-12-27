@@ -38,38 +38,41 @@ class MobileBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Widget bar;
     if (AndroidFloatingBar.enabled(context)) {
-      return AndroidFloatingBar(
+      bar = AndroidFloatingBar(
         selectedIndex: selectedIndex,
         onSelected: onSelected,
         fold: fold,
       );
-    }
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const MiniPlayer(),
-        const SizedBox(height: 10),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                colorScheme.surface.withAlpha(0),
-                colorScheme.surface.withAlpha(120),
-              ],
+    } else {
+      final colorScheme = Theme.of(context).colorScheme;
+      bar = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const MiniPlayer(),
+          const SizedBox(height: 10),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  colorScheme.surface.withAlpha(0),
+                  colorScheme.surface.withAlpha(120),
+                ],
+              ),
+            ),
+            child: _GlassNavigationPill(
+              selectedIndex: selectedIndex,
+              onSelected: onSelected,
             ),
           ),
-          child: _GlassNavigationPill(
-            selectedIndex: selectedIndex,
-            onSelected: onSelected,
-          ),
-        ),
-      ],
-    );
+        ],
+      );
+    }
+    return RepaintBoundary(child: BackdropGroup(child: bar));
   }
 }
 
@@ -207,8 +210,12 @@ class _GlassNavigationPill extends StatelessWidget {
               // scrolling content, and with blur on, every scroll frame has to
               // sample and blur once, a constant cost on Android.
               if (transitioning || tokens.powerSaving) return fill;
-              return BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              return BackdropFilter.grouped(
+                filter: ImageFilter.blur(
+                  sigmaX: sigma,
+                  sigmaY: sigma,
+                  tileMode: TileMode.mirror,
+                ),
                 child: fill,
               );
             },
