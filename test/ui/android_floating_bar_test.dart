@@ -139,7 +139,7 @@ void main() {
       ),
       player,
     );
-    for (final label in ['主页', '搜索', '音乐库']) {
+    for (final label in ['Home', 'Search', 'Your Library']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(heart(), findsOneWidget);
@@ -175,7 +175,7 @@ void main() {
     );
     // Labels, heart and progress line collapse; the current tab icon and play
     // button stay
-    expect(find.text('主页'), findsNothing);
+    expect(find.text('Home'), findsNothing);
     expect(heart(), findsNothing);
     expect(find.byIcon(Icons.home_filled), findsOneWidget);
     expect(
@@ -191,7 +191,7 @@ void main() {
     expectRect(rectOf(tester, 'floating-bar-nav'), open);
     expect(find.byKey(const ValueKey('floating-bar-search')), findsNothing);
     expect(heart(), findsOneWidget);
-    expect(find.text('主页'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -202,7 +202,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('floating-bar-expand')));
     await settle(tester);
     expect(fold(tester).value, isFalse);
-    expect(find.text('音乐库'), findsOneWidget);
+    expect(find.text('Your Library'), findsOneWidget);
 
     fold(tester).value = true;
     await settle(tester);
