@@ -301,6 +301,8 @@ jobs:
             -e "s/__COMMIT__/${{ github.sha }}/g" \
             release_notes.md
           gh release create "$TAG" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
             release_assets/FlutifyPlus-android-arm64-v8a.apk \
             release_assets/FlutifyPlus-windows-x64-setup.exe \
             release_assets/FlutifyPlus-windows-x64-portable.zip \
