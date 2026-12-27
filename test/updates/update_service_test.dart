@@ -40,7 +40,7 @@ void main() {
   final digest = sha256.convert(bytes).toString();
   const name = 'Flutify-v0.07-beta-windows-x64.zip';
   const base =
-      'https://github.com/is-hp-is-mad/Flutify/releases/download/v0.07-beta';
+      'https://github.com/mym1383625646/flutify-plus/releases/download/v0.07-beta';
   final release = {
     'tag_name': 'v0.07-beta',
     'body': 'Release changes',
@@ -78,7 +78,7 @@ void main() {
 
   Future<http.Response> respond(http.Request request) async {
     if (request.url.host == 'api.github.com') {
-      expect(request.url.path, '/repos/is-hp-is-mad/Flutify/releases');
+      expect(request.url.path, '/repos/mym1383625646/flutify-plus/releases');
       return http.Response(jsonEncode([release]), 200);
     }
     if (request.url.path.endsWith('/SHA256SUMS.txt')) {
@@ -187,6 +187,63 @@ void main() {
       );
       // Recent Windows helper work directories may still be in use.
       expect(await fresh.exists(), isTrue);
+    },
+  );
+
+  test(
+    'matches Flutify+ pre-release tags and portable asset names',
+    () async {
+      const plusName = 'FlutifyPlus-windows-x64-portable.zip';
+      const plusBase =
+          'https://github.com/mym1383625646/flutify-plus/releases/download/v1.0.15-plus-pre';
+      final plusRelease = {
+        'tag_name': 'v1.0.15-plus-pre',
+        'body': 'Flutify+ update',
+        'prerelease': true,
+        'assets': [
+          {
+            'name': plusName,
+            'size': bytes.length,
+            'browser_download_url': '$plusBase/$plusName',
+          },
+          {
+            'name': 'SHA256SUMS.txt',
+            'size': 120,
+            'browser_download_url': '$plusBase/SHA256SUMS.txt',
+          },
+        ],
+      };
+      Future<http.Response> respondPlus(http.Request request) async {
+        if (request.url.host == 'api.github.com') {
+          expect(
+            request.url.path,
+            '/repos/mym1383625646/flutify-plus/releases',
+          );
+          return http.Response(jsonEncode([plusRelease]), 200);
+        }
+        if (request.url.path.endsWith('/SHA256SUMS.txt')) {
+          return http.Response('$digest  $plusName\n', 200);
+        }
+        return http.Response.bytes(bytes, 200);
+      }
+
+      final updates = UpdateService(
+        storage: storage.updates,
+        installer: installer,
+        currentTag: 'v1.0.14-plus-pre',
+        client: MockClient(respondPlus),
+        downloaderFactory: () =>
+            UpdateDownloader(clientFactory: () => MockClient(respondPlus)),
+      );
+      addTearDown(updates.dispose);
+
+      await updates.check(manual: true);
+      expect(updates.release?.tag, 'v1.0.15-plus-pre');
+      expect(updates.canDownload, isTrue);
+      await updates.download();
+      expect(updates.error, isNull);
+      expect(updates.status, UpdateStatus.ready);
+      expect(await updates.package!.readAsBytes(), bytes);
     },
   );
 }

@@ -315,7 +315,7 @@ class UpdateService extends ChangeNotifier {
           .get(
             Uri.https(
               'api.github.com',
-              '/repos/is-hp-is-mad/Flutify/releases',
+              '/repos/mym1383625646/flutify-plus/releases',
               {'per_page': '100'},
             ),
             headers: {

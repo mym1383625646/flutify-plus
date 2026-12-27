@@ -32,4 +32,17 @@ void main() {
   test('v0.16 与 v0.16.0 相同', () {
     expect(cmp('v0.16', 'v0.16.0'), 0);
   });
+
+  test('parses Flutify+ pre-release and release tags', () {
+    final pre13 = UpdateVersion.parse('v1.0.13-plus-pre')!;
+    final pre14 = UpdateVersion.parse('v1.0.14-plus-pre')!;
+    final rel14 = UpdateVersion.parse('v1.0.14-plus')!;
+
+    expect(pre13.channel, UpdateChannel.beta);
+    expect(pre14.channel, UpdateChannel.beta);
+    expect(rel14.channel, UpdateChannel.release);
+    expect(pre14.isUpgradeFrom(pre13), isTrue);
+    expect(pre13.isUpgradeFrom(pre14), isFalse);
+    expect(rel14.isUpgradeFrom(pre13), isTrue);
+  });
 }

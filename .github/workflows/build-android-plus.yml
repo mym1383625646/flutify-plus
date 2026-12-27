@@ -82,7 +82,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart
 
       - name: Configure release signing key
         env:
@@ -129,7 +129,8 @@ jobs:
           flutter build apk --release \
             --target-platform android-arm64 \
             --build-name="$BUILD_NAME" \
-            --build-number="${{ github.run_number }}"
+            --build-number="${{ github.run_number }}" \
+            --dart-define=FLUTIFY_RELEASE_TAG="v1.0.${{ github.run_number }}-plus-pre"
 
       - name: Remove temporary signing key
         if: always()
@@ -206,7 +207,7 @@ jobs:
 
       - name: Build Windows release (x64)
         run: |
-          flutter build windows --release --build-name="1.0.${{ github.run_number }}" --build-number="${{ github.run_number }}"
+          flutter build windows --release --build-name="1.0.${{ github.run_number }}" --build-number="${{ github.run_number }}" --dart-define=FLUTIFY_RELEASE_TAG="v1.0.${{ github.run_number }}-plus-pre"
 
       - name: Verify native binary architecture
         run: python tool/verify_windows_arch.py build/windows/x64/runner/Release x64
@@ -269,6 +270,11 @@ jobs:
           SHA_APK=$(sha256sum release_assets/FlutifyPlus-android-arm64-v8a.apk | awk '{print $1}')
           SHA_SETUP=$(sha256sum release_assets/FlutifyPlus-windows-x64-setup.exe | awk '{print $1}')
           SHA_ZIP=$(sha256sum release_assets/FlutifyPlus-windows-x64-portable.zip | awk '{print $1}')
+          cat <<EOF > release_assets/SHA256SUMS.txt
+          $SHA_APK  FlutifyPlus-android-arm64-v8a.apk
+          $SHA_SETUP  FlutifyPlus-windows-x64-setup.exe
+          $SHA_ZIP  FlutifyPlus-windows-x64-portable.zip
+          EOF
           cat <<'EOF' > release_notes.md
           > **Pre-release** build of **Flutify+** for **Android (`arm64-v8a`)** and **Windows (`x64`)**, installable side-by-side with official [Flutify](https://github.com/is-hp-is-mad/Flutify).
 
@@ -285,6 +291,7 @@ jobs:
           - **Stop playback on app close (Android)**: swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under Settings → Playback → Stop playback when app is closed; minimizing with Home still plays in the background).
           - **Windows window resize & move fix**: native Win32 DPI-aware edge/corner resize hit-testing (`WM_NCHITTEST`) + `DragToResizeArea` fallback, lower drag threshold (`4px`), and `WindowDragArea` enabled on Windows across all screens (Login, Web Login, PlayPlay Auth, Manual Login, Main Shell).
           - **Android page & tab switching smoothness**: replaced full-screen `ColorFiltered` saveLayer in page transitions with `RepaintBoundary` + lightweight scrim, enabled Material 3 `FadeForwards` transitions on Android, grouped bottom-bar `BackdropFilter`s under `BackdropGroup` (single GPU readback per frame), restricted floating-bar `RawMagnifier` to active drags, and isolated offscreen tabs with `TickerMode` + `RepaintBoundary`.
+          - **In-app updater**: now points to `mym1383625646/flutify-plus` releases with support for `plus-pre` tags, `FlutifyPlus-*` assets, and verified `SHA256SUMS.txt` checksums.
           - **English default UI**: defaults to `en` (Dart & Android strings).
 
           ### Build Info & SHA-256
@@ -308,6 +315,7 @@ jobs:
             release_assets/FlutifyPlus-android-arm64-v8a.apk \
             release_assets/FlutifyPlus-windows-x64-setup.exe \
             release_assets/FlutifyPlus-windows-x64-portable.zip \
+            release_assets/SHA256SUMS.txt \
             --prerelease \
             --title "Flutify+ v1.0.${{ github.run_number }} (Android & Windows Pre-release)" \
             --notes-file release_notes.md

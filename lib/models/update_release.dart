@@ -20,7 +20,7 @@ class UpdateVersion implements Comparable<UpdateVersion> {
   int get build => numbers[2];
 
   UpdateChannel get channel => switch (stage) {
-    null => UpdateChannel.release,
+    null || 'plus' => UpdateChannel.release,
     'selftest' => UpdateChannel.selfTest,
     _ => UpdateChannel.beta,
   };
@@ -46,7 +46,7 @@ class UpdateVersion implements Comparable<UpdateVersion> {
 
   static UpdateVersion? parse(String tag) {
     final match = RegExp(
-      r'^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-(alpha|beta|rc|selftest)(?:[.-]?(\d+))?)?(?:\+[\w.-]+)?$',
+      r'^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-(alpha|beta|rc|selftest|plus-pre|plus)(?:[.-]?(\d+))?)?(?:\+[\w.-]+)?$',
     ).firstMatch(tag);
     if (match == null) return null;
     // v0.15 = 0.15.0, v0.16.1 = 0.16.1: two- and three-segment versions are
@@ -65,7 +65,15 @@ class UpdateVersion implements Comparable<UpdateVersion> {
       final order = numbers[i].compareTo(other.numbers[i]);
       if (order != 0) return order;
     }
-    const stages = {'selftest': -1, 'alpha': 0, 'beta': 1, 'rc': 2, null: 3};
+    const stages = {
+      'selftest': -1,
+      'alpha': 0,
+      'beta': 1,
+      'plus-pre': 1,
+      'rc': 2,
+      'plus': 3,
+      null: 3,
+    };
     final order = stages[stage]!.compareTo(stages[other.stage]!);
     return order != 0 ? order : stageNumber.compareTo(other.stageNumber);
   }
@@ -81,7 +89,10 @@ class UpdateTarget {
   const UpdateTarget(this.platform, this.architecture);
 
   List<String> get suffixes => switch (platform) {
-    UpdatePlatform.windowsPortable => ['windows-$architecture.zip'],
+    UpdatePlatform.windowsPortable => [
+      'windows-$architecture-portable.zip',
+      'windows-$architecture.zip',
+    ],
     UpdatePlatform.windowsInstaller => ['windows-$architecture-setup.exe'],
     UpdatePlatform.android => [
       'android-$architecture.apk',
@@ -107,7 +118,7 @@ class UpdateAsset {
         url == null ||
         url.scheme != 'https' ||
         url.host != 'github.com' ||
-        !url.path.startsWith('/is-hp-is-mad/Flutify/releases/download/') ||
+        !url.path.startsWith('/mym1383625646/flutify-plus/releases/download/') ||
         !RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(name)) {
       return null;
     }
@@ -137,7 +148,10 @@ class UpdateRelease {
     return UpdateRelease(
       tag: tag,
       notes: json['body'] as String? ?? '',
-      page: Uri.https('github.com', '/is-hp-is-mad/Flutify/releases/tag/$tag'),
+      page: Uri.https(
+        'github.com',
+        '/mym1383625646/flutify-plus/releases/tag/$tag',
+      ),
       version: version,
       assets: [
         for (final item in json['assets'] as List? ?? [])
@@ -148,8 +162,14 @@ class UpdateRelease {
 
   UpdateAsset? assetFor(UpdateTarget target) {
     for (final suffix in target.suffixes) {
-      for (final asset in assets) {
-        if (asset.name == 'Flutify-$tag-$suffix') return asset;
+      for (final expected in [
+        'FlutifyPlus-$tag-$suffix',
+        'FlutifyPlus-$suffix',
+        'Flutify-$tag-$suffix',
+      ]) {
+        for (final asset in assets) {
+          if (asset.name == expected) return asset;
+        }
       }
     }
     return null;
