@@ -1,4 +1,4 @@
-name: Build Flutify+ Android (arm64-v8a)
+name: Build Flutify+ (Android & Windows)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: flutify-plus-android-${{ github.ref }}
+  group: flutify-plus-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -19,7 +19,7 @@ env:
 
 jobs:
   android-arm64:
-    name: Flutify+ APK (arm64-v8a)
+    name: Flutify+ Android APK (arm64-v8a)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -143,37 +143,168 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FlutifyPlus-android-arm64-v8a
+          name: flutify-plus-android-arm64
           path: FlutifyPlus-android-arm64-v8a.apk
           retention-days: 30
 
-      - name: Publish public Pre-release
+  windows-x64:
+    name: Flutify+ Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+          architecture: x64
+
+      - name: Cache Windows libmpv & Inno Setup
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/windows/x64/mpv-dev-*.7z
+            build/windows/x64/libmpv-*
+            ${{ runner.temp }}/inno-6.7.3
+          key: windows-plus-x64-native-deps-${{ hashFiles('packages/media_kit_libs_windows_audio/windows/CMakeLists.txt') }}-inno-6.7.3
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: windows-plus-x64-rust
+          workspaces: |
+            rust/flutify_core -> build/windows/x64/plugins/rust_lib_flutify/cargokit_build
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: windows-plus-x64-sccache-${{ hashFiles('windows/**', 'packages/**/windows/**', 'rust/flutify_core/Cargo.lock', 'rust/flutify_core/src/**') }}
+          restore-keys: |
+            windows-plus-x64-sccache-
+
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Use sccache for Rust & MSVC CMake
+        if: steps.sccache.outcome == 'success'
+        shell: pwsh
+        run: |
+          "SCCACHE_DIR=$(Join-Path $env:RUNNER_TEMP 'sccache')" >> $env:GITHUB_ENV
+          "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
+          "CMAKE_C_COMPILER_LAUNCHER=sccache" >> $env:GITHUB_ENV
+          "CMAKE_CXX_COMPILER_LAUNCHER=sccache" >> $env:GITHUB_ENV
+
+      - name: Install dependencies & generate localizations
+        run: |
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Build Windows release (x64)
+        run: |
+          flutter build windows --release --build-name="1.0.${{ github.run_number }}" --build-number="${{ github.run_number }}"
+
+      - name: Verify native binary architecture
+        run: python tool/verify_windows_arch.py build/windows/x64/runner/Release x64
+
+      - name: Verify app-local VC runtime dependencies
+        shell: pwsh
+        run: ./tool/verify_windows_runtime.ps1 -Directory build/windows/x64/runner/Release -BuildDirectory build/windows/x64
+
+      - name: Install Inno Setup compiler
+        shell: pwsh
+        run: |
+          $compilerDir = Join-Path $env:RUNNER_TEMP 'inno-6.7.3'
+          $compiler = Join-Path $compilerDir 'ISCC.exe'
+          if (!(Test-Path -LiteralPath $compiler)) {
+            $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+            Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $installer
+            if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732') { throw 'Inno Setup checksum mismatch' }
+            $install = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/PORTABLE=1', "/DIR=`"$compilerDir`"") -WindowStyle Hidden -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Inno Setup extraction failed: $($install.ExitCode)" }
+          }
+          if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup compiler missing' }
+          "INNO_COMPILER=$compiler" >> $env:GITHUB_ENV
+
+      - name: Package portable ZIP and installer
+        shell: pwsh
+        run: |
+          $label = "v1.0.${{ github.run_number }}-plus"
+          ./tool/package_windows.ps1 -Arch x64 -Label $label -Compiler $env:INNO_COMPILER
+          Copy-Item -LiteralPath "dist/FlutifyPlus-$label-windows-x64-setup.exe" -Destination "dist/FlutifyPlus-windows-x64-setup.exe" -Force
+          Copy-Item -LiteralPath "dist/FlutifyPlus-$label-windows-x64.zip" -Destination "dist/FlutifyPlus-windows-x64-portable.zip" -Force
+          Get-Item "dist/FlutifyPlus-windows-x64-setup.exe", "dist/FlutifyPlus-windows-x64-portable.zip" | Select-Object Name, Length
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutify-plus-windows-x64
+          path: |
+            dist/FlutifyPlus-windows-x64-setup.exe
+            dist/FlutifyPlus-windows-x64-portable.zip
+          retention-days: 30
+
+  release:
+    name: Publish public Pre-release
+    needs: [android-arm64, windows-x64]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: List assets & publish public Pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          ls -lh release_assets
           TAG="v1.0.${{ github.run_number }}-plus-pre"
-          SHA256=$(sha256sum FlutifyPlus-android-arm64-v8a.apk | awk '{print $1}')
-          cat <<EOF > release_notes.md
-          > **Pre-release** build of **Flutify+** (`com.flutify.music.flutify_plus`, Android `arm64-v8a`), installable side-by-side with official [Flutify](https://github.com/is-hp-is-mad/Flutify).
+          SHA_APK=$(sha256sum release_assets/FlutifyPlus-android-arm64-v8a.apk | awk '{print $1}')
+          SHA_SETUP=$(sha256sum release_assets/FlutifyPlus-windows-x64-setup.exe | awk '{print $1}')
+          SHA_ZIP=$(sha256sum release_assets/FlutifyPlus-windows-x64-portable.zip | awk '{print $1}')
+          cat <<'EOF' > release_notes.md
+          > **Pre-release** build of **Flutify+** for **Android (`arm64-v8a`)** and **Windows (`x64`)**, installable side-by-side with official [Flutify](https://github.com/is-hp-is-mad/Flutify).
 
           ### Added Features & Fixes
-          - **Side-by-side Android install**: separate package ID (`com.flutify.music.flutify_plus`), name (`Flutify+`), notification channel, and release signing.
+          - **Side-by-side install**:
+            - Android: separate package ID (`com.flutify.music.flutify_plus`), name (`Flutify+`), notification channel, and release signing.
+            - Windows: separate binary (`FlutifyPlus.exe`), window/AUMID/protocol handler (`Flutify+` / `FlutifyPlus`), installer AppId, and isolated AppData (`%APPDATA%\FlutifyPlus\FlutifyPlus`).
           - **Offline Cache Play**: PlayPlay v5 `.ogg` tracks are indexed automatically with full metadata and play offline before network/region checks.
           - **Permanent In-App Downloads**: isolated `offline_downloads/` folder (immune to LRU cache eviction), track `⋮` menu & playlist download-all actions, progress badges, `Library → Downloads & Cache` screen, and Storage controls.
+          - **Play Cache management & offline performance**: delete individual tracks from Play cache (trash button, swipe-to-delete, `⋮` menu) or clear all cached tracks, memoized index lookups with zero disk I/O during UI builds, cover prefetch on index, and instant offline playback start (bypasses Connect/preload delays).
           - **Smart Shuffle ✨**: 3-state shuffle (`Off → Normal → Smart ✨`), Spotify radio-based recommendation interleaving, queue ✨ badges with swipe-to-dismiss, and configurable interval (`2–5` tracks).
           - **PlayPlay v5 Android fixes**: clean `http.Client` for DPoP auth, OAuth consent auto-approve fix, streaming EME fallback, and 1-tap `Authorize Desktop PlayPlay` in Settings.
           - **Add-to-Playlist fix**: Spotify account playlists now appear immediately in the Android `⋮` menu with `spclient` fallback.
           - **Stop playback on app close (Android)**: swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under Settings → Playback → Stop playback when app is closed; minimizing with Home still plays in the background).
-          - **Play Cache management & offline performance**: delete individual tracks from Play cache (trash button, swipe-to-delete, `⋮` menu) or clear all cached tracks, memoized index lookups with zero disk I/O during UI builds, cover prefetch on index, and instant offline playback start (bypasses Connect/preload delays).
           - **English default UI**: defaults to `en` (Dart & Android strings).
 
-          ### Build Info
-          - **File**: `FlutifyPlus-android-arm64-v8a.apk`
-          - **SHA-256**: `$SHA256`
-          - **Commit**: `${{ github.sha }}`
+          ### Build Info & SHA-256
+          | Asset | SHA-256 |
+          | --- | --- |
+          | `FlutifyPlus-android-arm64-v8a.apk` | `__SHA_APK__` |
+          | `FlutifyPlus-windows-x64-setup.exe` | `__SHA_SETUP__` |
+          | `FlutifyPlus-windows-x64-portable.zip` | `__SHA_ZIP__` |
+
+          - **Commit**: `__COMMIT__`
           EOF
-          gh release create "$TAG" FlutifyPlus-android-arm64-v8a.apk \
+          sed -i \
+            -e "s/__SHA_APK__/$SHA_APK/g" \
+            -e "s/__SHA_SETUP__/$SHA_SETUP/g" \
+            -e "s/__SHA_ZIP__/$SHA_ZIP/g" \
+            -e "s/__COMMIT__/${{ github.sha }}/g" \
+            release_notes.md
+          gh release create "$TAG" \
+            release_assets/FlutifyPlus-android-arm64-v8a.apk \
+            release_assets/FlutifyPlus-windows-x64-setup.exe \
+            release_assets/FlutifyPlus-windows-x64-portable.zip \
             --prerelease \
-            --title "Flutify+ v1.0.${{ github.run_number }} (Android arm64-v8a Pre-release)" \
+            --title "Flutify+ v1.0.${{ github.run_number }} (Android & Windows Pre-release)" \
             --notes-file release_notes.md
           rm -f release_notes.md

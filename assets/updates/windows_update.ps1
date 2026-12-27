@@ -29,7 +29,7 @@ function Assert-PackagePath([string]$name) {
     if ($name -match '(^[/\\]|:|[<>"|?*]|(^|[/\\])\.\.?([/\\]|$)|[. ]([/\\]|$))') { throw 'Unsafe ZIP entry' }
     if ($name -match '(^|[/\\])(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])([./\\]|$)') { throw 'Reserved ZIP entry' }
     # Only shipped program files. Never overwrite WebView profiles or music/cache.
-    if ($name -notmatch '^(Flutify\.exe|flutify_cdm_bridge\.exe|[^/\\]+\.dll|native_assets\.json|LICENSE|THIRD_PARTY_NOTICES\.md|data[/\\](icudtl\.dat|app\.so|flutter_assets[/\\].+))$') {
+    if ($name -notmatch '^(FlutifyPlus\.exe|flutify_cdm_bridge\.exe|[^/\\]+\.dll|native_assets\.json|LICENSE|THIRD_PARTY_NOTICES\.md|data[/\\](icudtl\.dat|app\.so|flutter_assets[/\\].+))$') {
         throw "Unexpected package entry: $name"
     }
 }
@@ -37,7 +37,7 @@ function Start-Flutify([string]$directory) {
     # Start-Process resolves WorkingDirectory as a wildcard path in 5.1.
     # ProcessStartInfo preserves literal installation paths, including brackets.
     $info = [Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = Join-Path $directory 'Flutify.exe'
+    $info.FileName = Join-Path $directory 'FlutifyPlus.exe'
     $info.WorkingDirectory = $directory
     $info.UseShellExecute = $true
     $info.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
@@ -66,7 +66,7 @@ try {
     if ($target -eq [IO.Path]::GetPathRoot($target).TrimEnd('\')) { throw 'Refusing a drive root' }
     Assert-NoLinks $target
     Assert-NoLinks $operation
-    if (!(Test-Path -LiteralPath (Join-Path $target 'Flutify.exe') -PathType Leaf)) { throw 'Flutify installation missing' }
+    if (!(Test-Path -LiteralPath (Join-Path $target 'FlutifyPlus.exe') -PathType Leaf)) { throw 'Flutify+ installation missing' }
     # Use the runtime directly: inherited PSModulePath values from PowerShell 7
     # or other hosts can prevent 5.1 from finding the Get-FileHash script module.
     $hash = [Security.Cryptography.SHA256]::Create()
@@ -97,7 +97,7 @@ try {
                     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
                     [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $false)
                 }
-                if (!$seen.Contains('Flutify.exe') -or !$seen.Contains('flutter_windows.dll') -or !$seen.Contains('data\icudtl.dat')) {
+                if (!$seen.Contains('FlutifyPlus.exe') -or !$seen.Contains('flutter_windows.dll') -or !$seen.Contains('data\icudtl.dat')) {
                     throw 'Incomplete portable package'
                 }
             } finally { $zip.Dispose() }

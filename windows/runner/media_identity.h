@@ -6,7 +6,8 @@
 
 // A portable Win32 app needs a shell shortcut as well as a process AUMID.
 namespace media_identity {
-inline constexpr wchar_t kAppId[] = L"Flutify";
+inline constexpr wchar_t kAppId[] = L"FlutifyPlus";
+inline constexpr wchar_t kDisplayName[] = L"Flutify+";
 void RegisterProcess();
 void RegisterWindow(HWND window);
 // Explicit path also allows verification without modifying the Start menu.

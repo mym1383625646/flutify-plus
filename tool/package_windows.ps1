@@ -8,13 +8,13 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $dist = Join-Path $repo 'dist'
 $source = Join-Path $repo "build\windows\$Arch\runner\Release"
 $labelSafe = $Label -replace '[^a-zA-Z0-9._-]', '-'
-$artifact = "Flutify-$labelSafe-windows-$Arch"
+$artifact = "FlutifyPlus-$labelSafe-windows-$Arch"
 $stage = [IO.Path]::GetFullPath((Join-Path $dist "$artifact-portable"))
 if (!$stage.StartsWith($dist + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Staging path escaped dist'
 }
 if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) { throw "Inno Setup compiler not found: $Compiler" }
-if (!(Test-Path -LiteralPath (Join-Path $source 'Flutify.exe'))) { throw "Missing release build: $source" }
+if (!(Test-Path -LiteralPath (Join-Path $source 'FlutifyPlus.exe'))) { throw "Missing release build: $source" }
 if (!(Test-Path -LiteralPath (Join-Path $source 'data\app.so'))) { throw 'Missing release AOT library' }
 if (Test-Path -LiteralPath $stage) {
     if ((Get-Item -LiteralPath $stage).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Staging path is a link' }

@@ -12,16 +12,16 @@
 namespace protocol_handler {
 namespace {
 
-constexpr wchar_t kMutexName[] = L"Local\\Flutify.SingleInstance";
+constexpr wchar_t kMutexName[] = L"Local\\FlutifyPlus.SingleInstance";
 constexpr wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
-constexpr wchar_t kMainWindowProp[] = L"Flutify.MainWindow";
+constexpr wchar_t kMainWindowProp[] = L"FlutifyPlus.MainWindow";
 constexpr ULONG_PTR kCopyDataMagic = 0x464C5459;  // 'FLTY'
 
-constexpr wchar_t kProgId[] = L"Flutify.SpotifyURI";
-constexpr wchar_t kProgIdKey[] = L"Software\\Classes\\Flutify.SpotifyURI";
+constexpr wchar_t kProgId[] = L"FlutifyPlus.SpotifyURI";
+constexpr wchar_t kProgIdKey[] = L"Software\\Classes\\FlutifyPlus.SpotifyURI";
 constexpr wchar_t kSpotifyKey[] = L"Software\\Classes\\spotify";
-constexpr wchar_t kCapabilitiesPath[] = L"Software\\Flutify\\Capabilities";
-constexpr wchar_t kStateKey[] = L"Software\\Flutify\\Protocol";
+constexpr wchar_t kCapabilitiesPath[] = L"Software\\FlutifyPlus\\Capabilities";
+constexpr wchar_t kStateKey[] = L"Software\\FlutifyPlus\\Protocol";
 constexpr wchar_t kUserChoiceKey[] =
     L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\"
     L"spotify\\UserChoice";
@@ -234,17 +234,17 @@ bool ForwardToRunningInstance(const std::string& link) {
 
 void RegisterHandler() {
   const std::wstring prog_id = kProgIdKey;
-  WriteString(prog_id, nullptr, L"URL:Spotify (Flutify)");
+  WriteString(prog_id, nullptr, L"URL:Spotify (Flutify+)");
   WriteString(prog_id, L"URL Protocol", L"");
   WriteString(prog_id + L"\\DefaultIcon", nullptr, L"\"" + ExePath() + L"\",0");
   WriteString(prog_id + L"\\shell\\open\\command", nullptr, OpenCommand());
 
-  WriteString(kCapabilitiesPath, L"ApplicationName", L"Flutify");
+  WriteString(kCapabilitiesPath, L"ApplicationName", L"Flutify+");
   WriteString(kCapabilitiesPath, L"ApplicationDescription",
-              L"Spotify 第三方客户端");
+              L"Flutify+ third-party Spotify client");
   WriteString(std::wstring(kCapabilitiesPath) + L"\\URLAssociations",
               L"spotify", kProgId);
-  WriteString(L"Software\\RegisteredApplications", L"Flutify",
+  WriteString(L"Software\\RegisteredApplications", L"FlutifyPlus",
               kCapabilitiesPath);
 
   // Already taken over (the user set it as default / there was no handler

@@ -2,14 +2,15 @@
 
 <img src="assets/brand/flutify_logo_1024.png" width="108" alt="Flutify+" />
 
-# Flutify+ (Android)
+# Flutify+ (Android & Windows)
 
-**Side-by-side Android mod of [Flutify](https://github.com/is-hp-is-mad/Flutify) with Offline Cache Play, Permanent In-App Downloads, and Smart Shuffle ✨**
+**Side-by-side Android & Windows mod of [Flutify](https://github.com/is-hp-is-mad/Flutify) with Offline Cache Play, Permanent In-App Downloads, and Smart Shuffle ✨**
 
 [Download Latest Pre-release](https://github.com/mym1383625646/flutify-plus/releases) · [راهنمای فارسی (Persian Guide)](README_FA.md)
 
-[![Android Pre-release](https://img.shields.io/github/v/release/mym1383625646/flutify-plus?include_prereleases&label=Pre-release&color=1db954)](https://github.com/mym1383625646/flutify-plus/releases)
-![Platform](https://img.shields.io/badge/Android-arm64--v8a-3DDC84)
+[![Pre-release](https://img.shields.io/github/v/release/mym1383625646/flutify-plus?include_prereleases&label=Pre-release&color=1db954)](https://github.com/mym1383625646/flutify-plus/releases)
+![Android](https://img.shields.io/badge/Android-arm64--v8a-3DDC84)
+![Windows](https://img.shields.io/badge/Windows-x64-0078D6)
 ![Theme](https://img.shields.io/badge/Theme-MD3E%20%26%20Hyper%20Glass-6750A4)
 
 </div>
@@ -21,7 +22,8 @@
 Built directly on top of [`is-hp-is-mad/Flutify`](https://github.com/is-hp-is-mad/Flutify) while strictly preserving its **Material 3 Expressive (MD3E)** and **Hyper Glass** themes:
 
 - **📦 Side-by-Side Install**
-  - Uses its own package ID (`com.flutify.music.flutify_plus`), launcher name (**Flutify+**), notification channel, `taskAffinity`, and dedicated release signing so it installs cleanly alongside official Flutify without conflict.
+  - **Android**: uses its own package ID (`com.flutify.music.flutify_plus`), launcher name (**Flutify+**), notification channel, `taskAffinity`, and dedicated release signing so it installs cleanly alongside official Flutify without conflict.
+  - **Windows**: uses its own executable (`FlutifyPlus.exe`), window/AUMID/protocol handler (`Flutify+` / `FlutifyPlus`), installer AppId, and isolated data folder (`%APPDATA%\FlutifyPlus\FlutifyPlus`).
 - **🎧 True Offline Cache Play**
   - Tracks played via **Desktop API (PlayPlay v5)** are automatically indexed (`playplay_cache_index.json`) with full metadata buffered before disk write.
   - Replay cached or downloaded `.ogg` tracks **instantly with no internet** — memoized index lookups avoid disk I/O during UI builds, album covers prefetch once on index, and offline playback bypasses Connect/preload delays.
@@ -49,11 +51,15 @@ Built directly on top of [`is-hp-is-mad/Flutify`](https://github.com/is-hp-is-ma
 
 ## 📥 Download & Install
 
-Every push to `main` automatically builds and publishes a public **Pre-release** APK for **`arm64-v8a`**:
+Every push to `main` automatically builds and publishes a public **Pre-release** containing:
 
-1. Open the [**Releases**](https://github.com/mym1383625646/flutify-plus/releases) page and download **`FlutifyPlus-android-arm64-v8a.apk`** from the latest Pre-release.
+- **Android (`arm64-v8a`)**: `FlutifyPlus-android-arm64-v8a.apk`
+- **Windows (`x64` Installer)**: `FlutifyPlus-windows-x64-setup.exe`
+- **Windows (`x64` Portable ZIP)**: `FlutifyPlus-windows-x64-portable.zip`
+
+1. Open the [**Releases**](https://github.com/mym1383625646/flutify-plus/releases) page and download the package for your platform from the latest Pre-release.
 2. Install it alongside official Flutify.
-   > If you don't configure fixed signing secrets in your fork, each CI build generates a fresh signing key — uninstall the previous `Flutify+` test APK before installing a newer build (official `Flutify` stays untouched).
+   > On Android, if you don't configure fixed signing secrets in your fork, each CI build generates a fresh signing key — uninstall the previous `Flutify+` test APK before installing a newer build (official `Flutify` stays untouched).
 3. To enable offline cache play and permanent downloads inside the app, go to **Settings → Playback → Use Desktop API (PlayPlay v5) playback** and complete the 1-tap **Authorize Desktop PlayPlay** step if prompted.
 
 ---

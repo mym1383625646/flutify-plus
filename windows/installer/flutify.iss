@@ -15,14 +15,14 @@
 #endif
 
 [Setup]
-AppId=Flutify
-AppName=Flutify
+AppId=FlutifyPlus
+AppName=Flutify+
 AppVersion={#AppVersion}
-AppPublisher=Flutify
-AppPublisherURL=https://github.com/is-hp-is-mad/Flutify
-AppSupportURL=https://github.com/is-hp-is-mad/Flutify/issues
-DefaultDirName={localappdata}\Programs\Flutify
-DefaultGroupName=Flutify
+AppPublisher=Flutify+
+AppPublisherURL=https://github.com/mym1383625646/flutify-plus
+AppSupportURL=https://github.com/mym1383625646/flutify-plus/issues
+DefaultDirName={localappdata}\Programs\FlutifyPlus
+DefaultGroupName=Flutify+
 DisableProgramGroupPage=yes
 DisableDirPage=no
 PrivilegesRequired=lowest
@@ -37,7 +37,7 @@ MinVersion=10.0.17763
 OutputDir={#OutputPath}
 OutputBaseFilename={#ArtifactName}-setup
 SetupIconFile=..\runner\resources\app_icon.ico
-UninstallDisplayIcon={app}\Flutify.exe
+UninstallDisplayIcon={app}\FlutifyPlus.exe
 LicenseFile={#BuildDir}\LICENSE
 Compression=lzma2
 SolidCompression=yes
@@ -56,11 +56,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Flutify"; Filename: "{app}\Flutify.exe"; WorkingDir: "{app}"; AppUserModelID: "Flutify"
-Name: "{autodesktop}\Flutify"; Filename: "{app}\Flutify.exe"; WorkingDir: "{app}"; AppUserModelID: "Flutify"; Tasks: desktopicon
+Name: "{group}\Flutify+"; Filename: "{app}\FlutifyPlus.exe"; WorkingDir: "{app}"; AppUserModelID: "FlutifyPlus"
+Name: "{autodesktop}\Flutify+"; Filename: "{app}\FlutifyPlus.exe"; WorkingDir: "{app}"; AppUserModelID: "FlutifyPlus"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Flutify.exe"; Description: "{cm:LaunchProgram,Flutify}"; Flags: nowait postinstall
+Filename: "{app}\FlutifyPlus.exe"; Description: "{cm:LaunchProgram,Flutify+}"; Flags: nowait postinstall
 
 ; Uninstall removes the installed program files plus everything Flutify.exe
 ; registers at runtime outside the install directory (Start menu link, app
@@ -78,7 +78,7 @@ begin
   else if UninstallSilent then
     Result := False
   else
-    Result := MsgBox('Also delete Flutify settings, playlist backups, the login profile and logs?',
+    Result := MsgBox('Also delete Flutify+ settings, playlist backups, the login profile and logs?',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
@@ -108,9 +108,9 @@ end;
 
 procedure PurgeUserData;
 begin
-  DelTree(ExpandConstant('{app}\Flutify.exe.WebView2'), True, True, True);
-  DelTree(ExpandConstant('{userappdata}\Flutify'), True, True, True);
-  DelTree(ExpandConstant('{localappdata}\Flutify'), True, True, True);
+  DelTree(ExpandConstant('{app}\FlutifyPlus.exe.WebView2'), True, True, True);
+  DelTree(ExpandConstant('{userappdata}\FlutifyPlus'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\FlutifyPlus'), True, True, True);
   DeleteTempFiles;
 end;
 
@@ -131,19 +131,19 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   if RegQueryStringValue(HKCU, 'Software\Classes\spotify\shell\open\command', '', Command) and
-     (Pos(Lowercase(ExpandConstant('{app}\Flutify.exe')), Lowercase(Command)) > 0) then
+     (Pos(Lowercase(ExpandConstant('{app}\FlutifyPlus.exe')), Lowercase(Command)) > 0) then
   begin
-    if RegQueryStringValue(HKCU, 'Software\Flutify\Protocol', 'Previous', Previous) and
+    if RegQueryStringValue(HKCU, 'Software\FlutifyPlus\Protocol', 'Previous', Previous) and
        (Previous <> '<none>') and (Previous <> '') then
       RegWriteStringValue(HKCU, 'Software\Classes\spotify\shell\open\command', '', Previous)
     else
       RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\spotify');
   end;
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Flutify.SpotifyURI');
-  RegDeleteValue(HKCU, 'Software\RegisteredApplications', 'Flutify');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\AppUserModelId\Flutify');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Flutify');
-  DeleteFile(ExpandConstant('{userprograms}\Flutify.lnk'));
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\FlutifyPlus.SpotifyURI');
+  RegDeleteValue(HKCU, 'Software\RegisteredApplications', 'FlutifyPlus');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\AppUserModelId\FlutifyPlus');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\FlutifyPlus');
+  DeleteFile(ExpandConstant('{userprograms}\Flutify+.lnk'));
   if PurgeRequested then
     PurgeUserData;
 end;

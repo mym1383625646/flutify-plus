@@ -37,7 +37,7 @@ HRESULT WriteShortcut(const std::wstring& path,
   if (FAILED(result = link->SetPath(executable.c_str()))) return result;
   const auto directory = executable.substr(0, executable.find_last_of(L"\\/"));
   if (FAILED(result = link->SetWorkingDirectory(directory.c_str()))) return result;
-  if (FAILED(result = link->SetDescription(L"Flutify"))) return result;
+  if (FAILED(result = link->SetDescription(kDisplayName))) return result;
   if (FAILED(result = link->SetIconLocation(executable.c_str(), 0))) return result;
   ComPtr<IPropertyStore> properties;
   if (FAILED(result = link.As(&properties))) return result;
@@ -55,10 +55,10 @@ void RegisterProcess() {
 
   HKEY key = nullptr;
   if (RegCreateKeyExW(HKEY_CURRENT_USER,
-          L"Software\\Classes\\AppUserModelId\\Flutify", 0, nullptr, 0,
+          L"Software\\Classes\\AppUserModelId\\FlutifyPlus", 0, nullptr, 0,
           KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS) {
     RegSetValueExW(key, L"DisplayName", 0, REG_SZ,
-        reinterpret_cast<const BYTE*>(kAppId), sizeof(kAppId));
+        reinterpret_cast<const BYTE*>(kDisplayName), sizeof(kDisplayName));
     RegSetValueExW(key, L"IconUri", 0, REG_SZ,
         reinterpret_cast<const BYTE*>(executable.c_str()),
         static_cast<DWORD>((executable.size() + 1) * sizeof(wchar_t)));
@@ -72,7 +72,7 @@ void RegisterProcess() {
   PWSTR programs = nullptr;
   if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Programs, KF_FLAG_CREATE,
                                     nullptr, &programs))) {
-    const std::wstring shortcut = std::wstring(programs) + L"\\Flutify.lnk";
+    const std::wstring shortcut = std::wstring(programs) + L"\\Flutify+.lnk";
     if (SUCCEEDED(WriteShortcut(shortcut, executable))) {
       SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, shortcut.c_str(), nullptr);
     }
