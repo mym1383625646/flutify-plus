@@ -143,13 +143,13 @@ void main() {
     await settle(tester);
 
     expect(find.byType(LoginHero), findsOneWidget);
-    expect(find.text('登录 Spotify'), findsOneWidget);
-    expect(find.widgetWithText(M3EButton, '登录'), findsOneWidget);
+    expect(find.text('Log in to Spotify'), findsOneWidget);
+    expect(find.widgetWithText(M3EButton, 'Log in'), findsOneWidget);
     // Other sign-in methods have been removed
     expect(find.text('账号密码'), findsNothing);
     expect(find.text('更多方式'), findsNothing);
 
-    await tester.tap(find.byTooltip('关闭'));
+    await tester.tap(find.byTooltip('Close'));
     await settle(tester);
     expect(find.byType(LoginScreen), findsNothing);
   });
