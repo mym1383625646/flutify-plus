@@ -90,7 +90,7 @@ List<SpotifyTrack> buildQueueSnapshotTracks({
   required List<SpotifyTrack> upNext,
 }) {
   return findPlaylistDuplicates([
-    if (current != null) current,
+    ?current,
     ...userQueue,
     ...upNext,
   ]).uniqueTracks;

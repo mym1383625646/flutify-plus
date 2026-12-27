@@ -40,7 +40,10 @@ class TrackPreviewResolver {
     try {
       return await future;
     } finally {
-      if (identical(_inFlight[id], future)) _inFlight.remove(id);
+      if (identical(_inFlight[id], future)) {
+        final removed = _inFlight.remove(id);
+        if (removed != null) removed.ignore();
+      }
     }
   }
 

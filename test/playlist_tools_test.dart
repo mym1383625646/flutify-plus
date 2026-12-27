@@ -121,7 +121,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final storage = await StorageService.init();
       final source = FakeLibrarySource();
-      final library = LibraryProvider(storage.library, source);
+      final library = LibraryProvider(storage.library, source: source);
 
       final created = await library.createPlaylistWithTracks('Merged', [
         _track('1'),
