@@ -276,92 +276,27 @@ jobs:
           $SHA_ZIP  FlutifyPlus-windows-x64-portable.zip
           EOF
 
-          # Automatically generate per-release changelog from git/GitHub compare
+          # Build concise per-release notes (only changes since the previous release)
           PREV_TAG=$(gh api "repos/${{ github.repository }}/releases?per_page=10" --jq '[.[] | select(.draft == false)] | .[0].tag_name // ""' 2>/dev/null || true)
-          if [[ -n "$PREV_TAG" ]]; then
-            COMMITS_MD=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' 2>/dev/null || true)
-            FILES_MD=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '[.files[].filename] | .[:25] | map("- `\(.)`") | join("\n")' 2>/dev/null || true)
-            FILE_COUNT=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '.files | length' 2>/dev/null || echo "0")
-            if [[ -n "$COMMITS_MD" ]]; then
-              {
-                echo "### What's Changed in \`$TAG\`"
-                echo ""
+          {
+            echo "> **Flutify+ Pre-release** for Android (\`arm64-v8a\`) and Windows (\`x64\`) · [Overview & Features](https://github.com/${{ github.repository }}#readme)"
+            echo ""
+            echo "### What's Changed"
+            if [[ -n "$PREV_TAG" ]]; then
+              COMMITS_MD=$(gh api "repos/${{ github.repository }}/compare/${PREV_TAG}...${{ github.sha }}" --jq '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' 2>/dev/null || true)
+              if [[ -n "$COMMITS_MD" ]]; then
                 echo "$COMMITS_MD"
-                if [[ -n "$FILES_MD" ]]; then
-                  echo ""
-                  echo "<details><summary>Changed files (${FILE_COUNT})</summary>"
-                  echo ""
-                  echo "$FILES_MD"
-                  if [[ "$FILE_COUNT" -gt 25 ]]; then
-                    echo "- ...and $((FILE_COUNT - 25)) more files"
-                  fi
-                  echo ""
-                  echo "</details>"
-                fi
-                echo ""
-                echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
-                echo ""
-                echo "---"
-                echo ""
-              } > changes_section.md
+              else
+                echo "- No commit summary available."
+              fi
+              echo ""
+              echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
             else
-              echo "" > changes_section.md
-            fi
-          else
-            COMMIT_SUBJ=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}" --jq '.commit.message | split("\n")[0]' 2>/dev/null || echo "Build $TAG")
-            {
-              echo "### What's Changed in \`$TAG\`"
-              echo ""
+              COMMIT_SUBJ=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}" --jq '.commit.message | split("\n")[0]' 2>/dev/null || echo "Build $TAG")
               echo "- \`${{ github.sha }}\` $COMMIT_SUBJ"
-              echo ""
-              echo "---"
-              echo ""
-            } > changes_section.md
-          fi
-
-          cat <<'EOF' > release_notes_base.md
-          > **Pre-release** build of **Flutify+** for **Android (`arm64-v8a`)** and **Windows (`x64`)**, installable side-by-side with official [Flutify](https://github.com/is-hp-is-mad/Flutify).
-
-          ### Added Features & Fixes
-          - **Side-by-side install & in-place updates**:
-            - Android: separate package ID (`com.flutify.music.flutify_plus`), name (`Flutify+`), notification channel, and **fixed release signing key** (updates from `v1.0.15-plus-pre` onward install directly on top of the previous version without uninstalling).
-            - Windows: separate binary (`FlutifyPlus.exe`), window/AUMID/protocol handler (`Flutify+` / `FlutifyPlus`), installer AppId, and isolated AppData (`%APPDATA%\FlutifyPlus\FlutifyPlus`).
-          - **Playlist Recommendations + 30s Preview**: bottom-of-playlist recommendation section (radio-based with Refresh & `+` quick-add) and independent 30-second audio preview playback with progress ring.
-          - **Save Queue as Playlist**: save the current playback queue (now playing + queued + up next, deduplicated) into a new playlist in 1 tap.
-          - **Duplicate Track Cleaner & Playlist Merger**: scan and remove duplicate tracks (keeping the first occurrence), or merge any two playlists into the current playlist or a brand-new playlist.
-          - **Persian font fallback (`Vazirmatn`)**: bundled Vazirmatn static TTF weights (`400`–`700`, SIL OFL 1.1) as the global font fallback across MD3E and Hyper Glass themes on Android and Windows for crisp Persian track names, playlists, and lyrics.
-          - **Offline Mode & Wi-Fi-only auto-download**: 1-tap Offline toggle in Library and Settings (blocks remote streaming/downloads while playing cached/downloaded tracks normally), Wi-Fi-only download queue pausing/auto-resuming via `connectivity_plus`, and per-playlist `Auto-download on Wi-Fi`.
-          - **Private on-device Listening Stats (Mini Wrapped)**: tracks real listening time locally in `listening_stats.json` (never uploaded) with `7 Days` / `30 Days` / `All Time` tabs, daily activity chart, Top Tracks, and Top Artists.
-          - **Shareable Lyric Cards**: pick 1–5 lyric lines from any lyrics view and export a styled PNG card (`Glass` / `Dynamic` / `Dark`) with automatic Persian RTL & Vazirmatn rendering — native Android Share Sheet via `FileProvider` and native Save dialog on Desktop.
-          - **Automatic per-release changelog**: every release automatically lists exact commits and changed files at the top of both GitHub Releases and the in-app update dialog.
-          - **Offline Cache Play**: PlayPlay v5 `.ogg` tracks are indexed automatically with full metadata and play offline before network/region checks.
-          - **Permanent In-App Downloads**: isolated `offline_downloads/` folder (immune to LRU cache eviction), track `⋮` menu & playlist download-all actions, progress badges, `Library → Downloads & Cache` screen, and Storage controls.
-          - **Play Cache management & offline performance**: delete individual tracks from Play cache (trash button, swipe-to-delete, `⋮` menu) or clear all cached tracks, memoized index lookups with zero disk I/O during UI builds, cover prefetch on index, and instant offline playback start (bypasses Connect/preload delays).
-          - **Smart Shuffle ✨**: 3-state shuffle (`Off → Normal → Smart ✨`), Spotify radio-based recommendation interleaving, queue ✨ badges with swipe-to-dismiss, and configurable interval (`2–5` tracks).
-          - **PlayPlay v5 Android fixes**: clean `http.Client` for DPoP auth, OAuth consent auto-approve fix, streaming EME fallback, and 1-tap `Authorize Desktop PlayPlay` in Settings.
-          - **Add-to-Playlist fix**: Spotify account playlists now appear immediately in the Android `⋮` menu with `spclient` fallback.
-          - **Stop playback on app close (Android)**: swiping Flutify+ away from Recents now cleanly pauses playback, saves your position, and dismisses the media notification (configurable under Settings → Playback → Stop playback when app is closed; minimizing with Home still plays in the background).
-          - **Windows window resize & move fix**: native Win32 DPI-aware edge/corner resize hit-testing (`WM_NCHITTEST`) + `DragToResizeArea` fallback, lower drag threshold (`4px`), and `WindowDragArea` enabled on Windows across all screens (Login, Web Login, PlayPlay Auth, Manual Login, Main Shell).
-          - **Android page & tab switching smoothness**: replaced full-screen `ColorFiltered` saveLayer in page transitions with `RepaintBoundary` + lightweight scrim, enabled Material 3 `FadeForwards` transitions on Android, grouped bottom-bar `BackdropFilter`s under `BackdropGroup` (single GPU readback per frame), restricted floating-bar `RawMagnifier` to active drags, and isolated offscreen tabs with `TickerMode` + `RepaintBoundary`.
-          - **In-app updater**: now points to `mym1383625646/flutify-plus` releases with support for `plus-pre` tags, `FlutifyPlus-*` assets, and verified `SHA256SUMS.txt` checksums.
-          - **English default UI**: defaults to `en` (Dart & Android strings).
-
-          ### Build Info & SHA-256
-          | Asset | SHA-256 |
-          | --- | --- |
-          | `FlutifyPlus-android-arm64-v8a.apk` | `__SHA_APK__` |
-          | `FlutifyPlus-windows-x64-setup.exe` | `__SHA_SETUP__` |
-          | `FlutifyPlus-windows-x64-portable.zip` | `__SHA_ZIP__` |
-
-          - **Commit**: `__COMMIT__`
-          EOF
-          cat changes_section.md release_notes_base.md > release_notes.md
-          sed -i \
-            -e "s/__SHA_APK__/$SHA_APK/g" \
-            -e "s/__SHA_SETUP__/$SHA_SETUP/g" \
-            -e "s/__SHA_ZIP__/$SHA_ZIP/g" \
-            -e "s/__COMMIT__/${{ github.sha }}/g" \
-            release_notes.md
+            fi
+            echo "Checksums are available in \`SHA256SUMS.txt\`."
+          } > release_notes.md
           gh release create "$TAG" \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
@@ -372,4 +307,4 @@ jobs:
             --prerelease \
             --title "Flutify+ v1.0.${{ github.run_number }} (Android & Windows Pre-release)" \
             --notes-file release_notes.md
-          rm -f changes_section.md release_notes_base.md release_notes.md
+          rm -f release_notes.md
