@@ -81,7 +81,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
   void _applyLines(List<LyricLine> raw) {
     final cleaned = [
       for (final line in raw)
-        if (line.text.trim().isNotEmpty) line,
+        if (line.words.trim().isNotEmpty) line,
     ];
     _lines = cleaned;
     _selectedIndices.clear();
@@ -127,7 +127,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
 
   List<String> get _selectedTexts {
     final sorted = _selectedIndices.toList()..sort();
-    return [for (final i in sorted) _lines[i].text.trim()];
+    return [for (final i in sorted) _lines[i].words.trim()];
   }
 
   Future<void> _export() async {
@@ -277,7 +277,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   itemCount: _lines.length,
                   itemBuilder: (context, index) {
-                    final line = _lines[index].text.trim();
+                    final line = _lines[index].words.trim();
                     final selected = _selectedIndices.contains(index);
                     final rtl = containsRtlCharacters(line);
                     return Padding(
