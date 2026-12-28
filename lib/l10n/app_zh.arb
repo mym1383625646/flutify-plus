@@ -2675,5 +2675,65 @@
         "type": "int"
       }
     }
-  }
+  },
+  "settingsTelegramSection": "Telegram 机器人",
+  "settingsTelegramTarget": "你的 Telegram ID",
+  "settingsTelegramTargetSubtitle": "先在 Telegram 向 @{bot} 发送 /start，再在此填写你的 @用户名或数字 ID。",
+  "@settingsTelegramTargetSubtitle": {
+    "placeholders": {
+      "bot": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTelegramTargetHint": "@用户名或数字 ID",
+  "settingsTelegramOpenBot": "打开机器人",
+  "settingsTelegramVerify": "验证连接",
+  "settingsTelegramConnected": "已连接到 {target}",
+  "@settingsTelegramConnected": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTelegramNotStarted": "尚未绑定。请先在 Telegram 打开 @{bot} 并发送 /start。",
+  "@settingsTelegramNotStarted": {
+    "placeholders": {
+      "bot": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTelegramInvalid": "请输入有效的 Telegram @用户名或数字 ID。",
+  "settingsTelegramFooter": "仅发送官方曲目信息、封面、Spotify 链接或歌词卡片图片，应用内不保存机器人令牌。随时向 @{bot} 发送 /stop 即可解绑。",
+  "@settingsTelegramFooter": {
+    "placeholders": {
+      "bot": {
+        "type": "String"
+      }
+    }
+  },
+  "trackSendToTelegram": "发送到 Telegram",
+  "lyricCardSendTelegram": "Telegram",
+  "telegramSending": "正在发送到 Telegram…",
+  "telegramSent": "已发送到 Telegram（{target}）",
+  "@telegramSent": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "telegramNotConfigured": "请先在 设置 → 网络 → Telegram 机器人 中填写你的 ID。",
+  "telegramBotBlocked": "请在 Telegram 中解除对 @{bot} 的屏蔽并发送 /start。",
+  "@telegramBotBlocked": {
+    "placeholders": {
+      "bot": {
+        "type": "String"
+      }
+    }
+  },
+  "telegramRateLimited": "发送过于频繁，请稍后再试。",
+  "telegramSendFailed": "发送到 Telegram 失败，请检查网络后重试。"
 }

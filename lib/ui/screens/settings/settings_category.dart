@@ -22,6 +22,7 @@ import 'sections/startup_section.dart';
 import 'sections/storage_section.dart';
 import 'sections/super_screen_section.dart';
 import 'sections/taskbar_lyrics_section.dart';
+import 'sections/telegram_section.dart';
 import 'sections/text_shape_section.dart';
 import 'sections/update_section.dart';
 import 'widgets/account_card.dart';
@@ -89,7 +90,11 @@ enum SettingsCategory {
         if (HomeWidgetsSection.available(context))
           l10n.settingsHomeWidgetsSection,
       ],
-      network => [l10n.settingsProxy, l10n.regionCheckSectionTitle],
+      network => [
+        l10n.settingsProxy,
+        l10n.regionCheckSectionTitle,
+        l10n.settingsTelegramSection,
+      ],
       storage => [
         l10n.settingsStorageSection,
         l10n.backupTitle,
@@ -126,7 +131,11 @@ enum SettingsCategory {
       LanguageSection(),
       HomeWidgetsSection(),
     ],
-    network => const [NetworkSection(), RegionCheckSection()],
+    network => const [
+      NetworkSection(),
+      RegionCheckSection(),
+      TelegramSection(),
+    ],
     storage => const [StorageSection(), BackupSection(), PrivacySection()],
     startup => const [StartupSection(), ShortcutsSection()],
     about => const [UpdateSection(), AboutSection()],

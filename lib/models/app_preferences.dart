@@ -283,6 +283,10 @@ class AppPreferences {
   /// Playlist IDs flagged for automatic downloading when opened on Wi-Fi.
   final List<String> autoDownloadPlaylistIds;
 
+  /// Telegram @username or numeric chat ID used by "Send to Telegram" via the
+  /// shared Flutify+ Telegram bot (never stores a bot token on device).
+  final String telegramTarget;
+
   const AppPreferences({
     this.language = AppLanguage.en,
     this.lyricsScale = 1.0,
@@ -347,6 +351,7 @@ class AppPreferences {
     this.offlineMode = false,
     this.downloadOnWifiOnly = false,
     this.autoDownloadPlaylistIds = const [],
+    this.telegramTarget = '',
   });
 
   static const AppPreferences defaults = AppPreferences();
@@ -437,6 +442,7 @@ class AppPreferences {
     bool? offlineMode,
     bool? downloadOnWifiOnly,
     List<String>? autoDownloadPlaylistIds,
+    String? telegramTarget,
   }) {
     return AppPreferences(
       language: language ?? this.language,
@@ -541,6 +547,9 @@ class AppPreferences {
       autoDownloadPlaylistIds: autoDownloadPlaylistIds == null
           ? this.autoDownloadPlaylistIds
           : List.unmodifiable(autoDownloadPlaylistIds.toSet()),
+      telegramTarget: telegramTarget != null
+          ? telegramTarget.trim()
+          : this.telegramTarget,
     );
   }
 
@@ -609,6 +618,7 @@ class AppPreferences {
     'offlineMode': offlineMode,
     'downloadOnWifiOnly': downloadOnWifiOnly,
     'autoDownloadPlaylistIds': autoDownloadPlaylistIds,
+    'telegramTarget': telegramTarget,
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
@@ -841,6 +851,9 @@ class AppPreferences {
                   .toSet(),
             )
           : d.autoDownloadPlaylistIds,
+      telegramTarget: json['telegramTarget'] is String
+          ? (json['telegramTarget'] as String).trim()
+          : d.telegramTarget,
     );
   }
 
@@ -944,7 +957,8 @@ class AppPreferences {
       other.smartShuffleInterval == smartShuffleInterval &&
       other.offlineMode == offlineMode &&
       other.downloadOnWifiOnly == downloadOnWifiOnly &&
-      listEquals(other.autoDownloadPlaylistIds, autoDownloadPlaylistIds);
+      listEquals(other.autoDownloadPlaylistIds, autoDownloadPlaylistIds) &&
+      other.telegramTarget == telegramTarget;
 
   @override
   int get hashCode => Object.hashAll([
@@ -1013,5 +1027,6 @@ class AppPreferences {
     offlineMode,
     downloadOnWifiOnly,
     Object.hashAll(autoDownloadPlaylistIds),
+    telegramTarget,
   ]);
 }

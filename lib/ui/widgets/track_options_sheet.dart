@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +20,7 @@ import 'share/share_sheet.dart';
 import 'sleep_timer/sleep_timer_menu.dart';
 import 'toast/app_toast.dart';
 import 'track_actions/song_radio.dart';
+import 'track_actions/telegram_send_action.dart';
 import 'track_actions/track_credits_view.dart';
 import 'track_menu.dart';
 
@@ -258,6 +261,19 @@ class TrackOptionsSheet extends StatelessWidget {
                 onTap: () {
                   Navigator.pop(context);
                   if (hostContext.mounted) ShareSheet.show(hostContext, _share);
+                },
+              ),
+            if (_share.isShareable)
+              ListTile(
+                leading: const Icon(Icons.send_rounded),
+                title: Text(l10n.trackSendToTelegram),
+                onTap: () {
+                  Navigator.pop(context);
+                  if (hostContext.mounted) {
+                    unawaited(
+                      sendTrackToTelegramWithFeedback(hostContext, track),
+                    );
+                  }
                 },
               ),
           ],

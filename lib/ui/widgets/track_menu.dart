@@ -23,6 +23,7 @@ import 'share/share_sheet.dart';
 import 'sleep_timer/sleep_timer_menu.dart';
 import 'toast/app_toast.dart';
 import 'track_actions/song_radio.dart';
+import 'track_actions/telegram_send_action.dart';
 import 'track_actions/track_credits_view.dart';
 import 'track_options_sheet.dart';
 
@@ -41,7 +42,8 @@ enum TrackAction {
   album(SingleActivator(LogicalKeyboardKey.keyA), 'A'),
   radio(SingleActivator(LogicalKeyboardKey.keyR), 'R'),
   credits(null, null),
-  share(SingleActivator(LogicalKeyboardKey.keyS), 'S');
+  share(SingleActivator(LogicalKeyboardKey.keyS), 'S'),
+  sendToTelegram(null, null);
 
   /// Hotkey while hovering a track row; null for none.
   final SingleActivator? activator;
@@ -122,6 +124,7 @@ class TrackMenu {
           track.album!.id.isNotEmpty &&
           !TrackMenuScope.hidesNavigation(context),
     TrackAction.share => ShareTarget.track(track).isShareable,
+    TrackAction.sendToTelegram => ShareTarget.track(track).isShareable,
     TrackAction.download =>
       track.id.isNotEmpty && context.read<DownloadsProvider?>() != null,
     TrackAction.removeCache =>
@@ -220,6 +223,12 @@ class TrackMenu {
         DesktopMenu.divider,
         item(TrackAction.share, Icons.ios_share_rounded, l10n.commonShare),
       ],
+      if (has(TrackAction.sendToTelegram))
+        item(
+          TrackAction.sendToTelegram,
+          Icons.send_rounded,
+          l10n.trackSendToTelegram,
+        ),
       if (onConnect != null) ...[
         DesktopMenu.divider,
         DesktopMenu.item<Object>(
@@ -397,6 +406,12 @@ class TrackMenu {
         Icons.info_outline_rounded,
         l10n.trackViewCredits,
       ),
+      if (has(TrackAction.sendToTelegram))
+        MobileMenu.item(
+          TrackAction.sendToTelegram,
+          Icons.send_rounded,
+          l10n.trackSendToTelegram,
+        ),
       if (onConnect != null) ...[
         MobileMenu.divider,
         MobileMenu.item<Object>(
@@ -697,6 +712,8 @@ class TrackMenu {
         await TrackCreditsView.show(context, track);
       case TrackAction.share:
         await ShareSheet.show(context, ShareTarget.track(track));
+      case TrackAction.sendToTelegram:
+        await sendTrackToTelegramWithFeedback(context, track);
     }
   }
 

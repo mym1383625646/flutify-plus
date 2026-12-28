@@ -9,7 +9,9 @@ import 'package:provider/provider.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../models/lyrics.dart';
 import '../../../../models/lyrics_query.dart';
+import '../../../../models/share_target.dart';
 import '../../../../models/track.dart';
+import '../../../../providers/preferences_provider.dart';
 import '../../../../providers/spotify_provider.dart';
 import '../../../../services/lyrics/lyric_card_exporter.dart';
 import '../../../../theme/flutify_tokens.dart';
@@ -19,6 +21,7 @@ import '../../../widgets/app_button.dart';
 import '../../../widgets/app_modal.dart';
 import '../../../widgets/cover_image.dart';
 import '../../../widgets/toast/app_toast.dart';
+import '../../../widgets/track_actions/telegram_send_action.dart';
 
 enum LyricCardStyle { hyperGlass, md3eDynamic, minimalDark }
 
@@ -66,6 +69,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
   final Set<int> _selectedIndices = {};
   bool _loading = false;
   bool _exporting = false;
+  bool _sendingTelegram = false;
 
   @override
   void initState() {
@@ -166,12 +170,44 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     }
   }
 
+  Future<void> _sendToTelegram() async {
+    if (_sendingTelegram || _exporting || _selectedTexts.isEmpty) return;
+    setState(() => _sendingTelegram = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final png = await captureWidgetPng(_cardKey, pixelRatio: 2.5);
+      if (png == null) throw StateError('Failed to render lyric card');
+      if (!mounted) return;
+      await sendTrackToTelegramWithFeedback(
+        context,
+        widget.track,
+        lyricCardPng: png,
+      );
+    } catch (_) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          context.l10n.telegramSendFailed,
+          icon: Icons.error_outline_rounded,
+          tone: ToastTone.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sendingTelegram = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isAndroid = !kIsWeb && Platform.isAndroid;
+    final telegramConfigured =
+        (context.watch<PreferencesProvider?>()?.prefs.telegramTarget.trim() ??
+                '')
+            .isNotEmpty &&
+        ShareTarget.track(widget.track).isShareable;
 
     return Material(
       color: colorScheme.surfaceContainerHigh,
@@ -339,22 +375,48 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                   20,
                   MediaQuery.paddingOf(context).bottom + 16,
                 ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: AppButton.filled(
-                    onPressed: _exporting ? null : () => unawaited(_export()),
-                    child: _exporting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            isAndroid
-                                ? l10n.lyricCardExportAndroid
-                                : l10n.lyricCardExportDesktop,
-                          ),
-                  ),
+                child: Row(
+                  children: [
+                    if (telegramConfigured) ...[
+                      Expanded(
+                        child: AppButton.outlined(
+                          onPressed: _sendingTelegram || _exporting
+                              ? null
+                              : () => unawaited(_sendToTelegram()),
+                          child: _sendingTelegram
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(l10n.lyricCardSendTelegram),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: AppButton.filled(
+                        onPressed: _exporting || _sendingTelegram
+                            ? null
+                            : () => unawaited(_export()),
+                        child: _exporting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                isAndroid
+                                    ? l10n.lyricCardExportAndroid
+                                    : l10n.lyricCardExportDesktop,
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

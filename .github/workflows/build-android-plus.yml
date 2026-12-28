@@ -19,7 +19,7 @@ env:
 
 jobs:
   android-arm64:
-    name: Flutify+ Android APK (arm64-v8a)
+    name: Flutify+ Android APKs (arm64-v8a + universal)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -82,7 +82,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart test/telegram_sender_test.dart
 
       - name: Configure release signing key
         env:
@@ -122,7 +122,7 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
-      - name: Build Android APK (arm64-v8a)
+      - name: Build Android APKs (arm64-v8a & universal)
         env:
           ORG_GRADLE_PROJECT_org.gradle.caching: 'true'
         run: |
@@ -131,21 +131,28 @@ jobs:
             --build-name="$BUILD_NAME" \
             --build-number="${{ github.run_number }}" \
             --dart-define=FLUTIFY_RELEASE_TAG="v1.0.${{ github.run_number }}-plus-pre"
+          cp build/app/outputs/flutter-apk/app-release.apk FlutifyPlus-android-arm64-v8a.apk
+
+          flutter build apk --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="${{ github.run_number }}" \
+            --dart-define=FLUTIFY_RELEASE_TAG="v1.0.${{ github.run_number }}-plus-pre"
+          cp build/app/outputs/flutter-apk/app-release.apk FlutifyPlus-android-universal.apk
 
       - name: Remove temporary signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/flutify-plus-release.p12"
 
-      - name: Rename APK
-        run: |
-          cp build/app/outputs/flutter-apk/app-release.apk FlutifyPlus-android-arm64-v8a.apk
-          ls -lh FlutifyPlus-android-arm64-v8a.apk
+      - name: Verify APK outputs
+        run: ls -lh FlutifyPlus-android-arm64-v8a.apk FlutifyPlus-android-universal.apk
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: flutify-plus-android-arm64
-          path: FlutifyPlus-android-arm64-v8a.apk
+          name: flutify-plus-android-apks
+          path: |
+            FlutifyPlus-android-arm64-v8a.apk
+            FlutifyPlus-android-universal.apk
           retention-days: 30
 
   windows-x64:
@@ -268,10 +275,12 @@ jobs:
           ls -lh release_assets
           TAG="v1.0.${{ github.run_number }}-plus-pre"
           SHA_APK=$(sha256sum release_assets/FlutifyPlus-android-arm64-v8a.apk | awk '{print $1}')
+          SHA_UNIVERSAL=$(sha256sum release_assets/FlutifyPlus-android-universal.apk | awk '{print $1}')
           SHA_SETUP=$(sha256sum release_assets/FlutifyPlus-windows-x64-setup.exe | awk '{print $1}')
           SHA_ZIP=$(sha256sum release_assets/FlutifyPlus-windows-x64-portable.zip | awk '{print $1}')
           cat <<EOF > release_assets/SHA256SUMS.txt
           $SHA_APK  FlutifyPlus-android-arm64-v8a.apk
+          $SHA_UNIVERSAL  FlutifyPlus-android-universal.apk
           $SHA_SETUP  FlutifyPlus-windows-x64-setup.exe
           $SHA_ZIP  FlutifyPlus-windows-x64-portable.zip
           EOF
@@ -279,7 +288,7 @@ jobs:
           # Build concise per-release notes (only changes since the previous release)
           PREV_TAG=$(gh api "repos/${{ github.repository }}/releases?per_page=10" --jq '[.[] | select(.draft == false)] | .[0].tag_name // ""' 2>/dev/null || true)
           {
-            echo "> **Flutify+ Pre-release** for Android (\`arm64-v8a\`) and Windows (\`x64\`) · [Overview & Features](https://github.com/${{ github.repository }}#readme)"
+            echo "> **Flutify+ Pre-release** for Android (\`arm64-v8a\` & \`universal\`) and Windows (\`x64\`) · [Overview & Features](https://github.com/${{ github.repository }}#readme)"
             echo ""
             echo "### What's Changed"
             if [[ -n "$PREV_TAG" ]]; then
@@ -301,6 +310,7 @@ jobs:
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             release_assets/FlutifyPlus-android-arm64-v8a.apk \
+            release_assets/FlutifyPlus-android-universal.apk \
             release_assets/FlutifyPlus-windows-x64-setup.exe \
             release_assets/FlutifyPlus-windows-x64-portable.zip \
             release_assets/SHA256SUMS.txt \
