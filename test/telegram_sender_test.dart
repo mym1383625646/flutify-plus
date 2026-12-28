@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutify_app/models/album.dart';
 import 'package:flutify_app/models/app_preferences.dart';
 import 'package:flutify_app/models/artist.dart';
+import 'package:flutify_app/models/image.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/services/telegram/telegram_sender_service.dart';
 import 'package:http/http.dart' as http;
@@ -17,10 +18,11 @@ SpotifyTrack _sampleTrack({String id = '4cOdK2wGLETKBW3PvgPWqT'}) => SpotifyTrac
   album: const SpotifyAlbum(
     id: '5Z9iiGl2FcIfa3BMiv6OIw',
     name: 'Whenever You Need Somebody',
-    coverUrl: 'https://i.scdn.co/image/ab67616d0000b273sample',
+    images: [
+      SpotifyImage(url: 'https://i.scdn.co/image/ab67616d0000b273sample'),
+    ],
   ),
-  coverUrl: 'https://i.scdn.co/image/ab67616d0000b273sample',
-  duration: const Duration(minutes: 3, seconds: 33),
+  durationMs: 213000,
 );
 
 void main() {

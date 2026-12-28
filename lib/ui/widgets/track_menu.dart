@@ -536,6 +536,12 @@ class TrackMenu {
           Icons.info_outline_rounded,
           l10n.trackViewCredits,
         ),
+        if (has(TrackAction.sendToTelegram))
+          MobileMenu.item(
+            TrackAction.sendToTelegram,
+            Icons.send_rounded,
+            l10n.trackSendToTelegram,
+          ),
         if (onConnect != null) ...[
           MobileMenu.divider,
           MobileMenu.item<Object>(

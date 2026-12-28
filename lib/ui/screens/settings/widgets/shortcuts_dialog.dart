@@ -76,6 +76,7 @@ class ShortcutsDialog extends StatefulWidget {
         TrackAction.radio => l10n.trackGoToRadio,
         TrackAction.credits => l10n.trackViewCredits,
         TrackAction.share => l10n.commonShare,
+        TrackAction.sendToTelegram => l10n.trackSendToTelegram,
       };
 
   @override
