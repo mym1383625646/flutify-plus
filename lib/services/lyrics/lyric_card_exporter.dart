@@ -37,9 +37,8 @@ Future<Uint8List?> captureWidgetPng(
 /// Sanitizes a filename stem for lyric card PNG exports.
 String lyricCardFileName(String trackName) {
   final cleaned = trackName
-      .replaceAll(RegExp(r'[\\/:*?"<>|]+'), '_')
       .trim()
-      .replaceAll(RegExp(r'\s+'), '_');
+      .replaceAll(RegExp(r'[\s\\/:*?"<>|]+'), '_');
   final stem = cleaned.isEmpty ? 'flutify_lyric_card' : cleaned;
   return 'flutify_lyrics_${stem.length > 40 ? stem.substring(0, 40) : stem}.png';
 }
