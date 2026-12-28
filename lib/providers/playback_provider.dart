@@ -371,6 +371,7 @@ class PlaybackProvider extends ChangeNotifier
   ShuffleMode _shuffleMode = ShuffleMode.off;
   bool _isLoadingSmartShuffle = false;
   int _smartShuffleInterval = 3;
+  bool _offlineMode = false;
   int _smartGeneration = 0;
   final Set<String> _smartRecommendedIds = {};
   final Set<String> _dismissedSmartIds = {};
@@ -583,8 +584,15 @@ class PlaybackProvider extends ChangeNotifier
   bool get isSmartShuffle => _shuffleMode == ShuffleMode.smart;
   bool get isLoadingSmartShuffle => _isLoadingSmartShuffle;
   int get smartShuffleInterval => _smartShuffleInterval;
+  bool get offlineMode => _offlineMode;
   bool isSmartRecommended(String trackId) =>
       _smartRecommendedIds.contains(trackId);
+
+  void setOfflineMode(bool value) {
+    if (_offlineMode == value) return;
+    _offlineMode = value;
+    notifyListeners();
+  }
 
   void setSmartShuffleInterval(int value) {
     final clamped = value.clamp(2, 5);
@@ -1194,6 +1202,12 @@ class PlaybackProvider extends ChangeNotifier
           throw const TrackPlaybackException(
             TrackPlaybackFailure.notSignedIn,
             '请先登录 Spotify 账号再播放',
+          );
+        }
+        if (_offlineMode && !loader.hasOfflineAudio(track.id)) {
+          throw const TrackPlaybackException(
+            TrackPlaybackFailure.unavailable,
+            'Offline mode is on and this track is not cached locally',
           );
         }
         if (!track.isPlayable) {

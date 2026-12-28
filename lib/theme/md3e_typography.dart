@@ -26,6 +26,12 @@ class MD3ETypography {
   /// (see pubspec.yaml).
   static const String hyperFontFamily = 'MiSansHyper';
 
+  /// Bundled Persian/Arabic fallback font (Vazirmatn, SIL OFL 1.1).
+  static const String persianFallbackFamily = 'Vazirmatn';
+
+  /// Global font fallback chain applied across MD3E and Hyper Glass themes.
+  static const List<String> fontFamilyFallback = [persianFallbackFamily];
+
   static TextTheme createTextTheme([
     TextTheme? base,
     String family = fontFamily,
@@ -42,6 +48,7 @@ class MD3ETypography {
     ]) {
       return s?.copyWith(
         fontFamily: family,
+        fontFamilyFallback: fontFamilyFallback,
         fontWeight: weight,
         height: height,
         letterSpacing: spacing,

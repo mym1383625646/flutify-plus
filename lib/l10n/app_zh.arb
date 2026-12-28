@@ -2601,5 +2601,79 @@
       }
     }
   },
-  "playlistPreviewUnavailable": "此歌曲暂无试听片段"
+  "playlistPreviewUnavailable": "此歌曲暂无试听片段",
+  "offlineMode": "离线模式",
+  "settingsOfflineMode": "离线模式",
+  "settingsOfflineModeSubtitle": "阻止在线播放与网络下载，仅播放已缓存或已下载的歌曲",
+  "settingsDownloadWifiOnly": "仅在 Wi-Fi 下下载",
+  "settingsDownloadWifiOnlySubtitle": "使用移动数据时暂停网络下载，连接 Wi-Fi 后自动继续",
+  "downloadsWaitingForWifi": "正在等待 Wi-Fi（或关闭离线模式）以继续下载",
+  "playlistAutoDownloadWifi": "在 Wi-Fi 下自动下载",
+  "toastAutoDownloadEnabled": "已开启此歌单的 Wi-Fi 自动下载",
+  "toastAutoDownloadDisabled": "已关闭此歌单的自动下载",
+  "toastOfflineModeOn": "已开启离线模式",
+  "toastOfflineModeOff": "已关闭离线模式",
+  "toastOfflineTrackUnavailable": "离线模式已开启，此歌曲尚未缓存",
+  "statsTitle": "听歌统计",
+  "statsSubtitle": "仅保存在本机的私人收听记录",
+  "statsPeriodWeek": "7天",
+  "statsPeriodMonth": "30天",
+  "statsPeriodAll": "全部",
+  "statsTotalTime": "收听时长",
+  "statsTracksPlayed": "播放次数",
+  "statsUniqueArtists": "歌手",
+  "statsActiveDays": "活跃天数",
+  "statsDailyActivity": "每日收听",
+  "statsTopTracks": "最常听的歌曲",
+  "statsTopArtists": "最常听的歌手",
+  "statsEmptyTitle": "暂无收听统计",
+  "statsEmptySubtitle": "播放歌曲后，这里会在本机记录你的收听时长与最爱曲目",
+  "statsClear": "清除统计",
+  "statsClearConfirm": "将删除本机保存的所有听歌统计记录。",
+  "statsCleared": "已清除听歌统计",
+  "statsPlaysCount": "{count} 次",
+  "@statsPlaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsMinutesShort": "{minutes} 分钟",
+  "@statsMinutesShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "statsHoursMinutes": "{hours} 小时 {minutes} 分钟",
+  "@statsHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricCardShare": "分享歌词卡片",
+  "lyricCardTitle": "歌词卡片",
+  "lyricCardSelectHint": "选择 1–5 行歌词",
+  "lyricCardStyleGlass": "玻璃",
+  "lyricCardStyleDynamic": "动态",
+  "lyricCardStyleDark": "深色",
+  "lyricCardExportAndroid": "分享卡片",
+  "lyricCardExportDesktop": "保存为 PNG",
+  "lyricCardSaved": "歌词卡片已保存",
+  "lyricCardNoLyrics": "此歌曲暂无可用于生成卡片的歌词",
+  "lyricCardMaxLines": "最多选择 {count} 行",
+  "@lyricCardMaxLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -87,6 +87,7 @@ class MainActivity : AudioServiceActivity() {
         // devices, so use ExoPlayer + MediaDrm)
         NativeDrmPlugin.register(flutterEngine, this)
         UpdatePlugin.register(flutterEngine, this)
+        SharePlugin.register(flutterEngine, this)
         // Lyrics outside the app: Flyme status bar lyrics, Bluetooth (car)
         // media info replaced with lyrics
         LyricBridgePlugin.register(flutterEngine, this)

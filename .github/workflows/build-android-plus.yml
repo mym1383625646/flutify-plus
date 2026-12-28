@@ -82,7 +82,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart
 
       - name: Configure release signing key
         env:
@@ -329,6 +329,10 @@ jobs:
           - **Playlist Recommendations + 30s Preview**: bottom-of-playlist recommendation section (radio-based with Refresh & `+` quick-add) and independent 30-second audio preview playback with progress ring.
           - **Save Queue as Playlist**: save the current playback queue (now playing + queued + up next, deduplicated) into a new playlist in 1 tap.
           - **Duplicate Track Cleaner & Playlist Merger**: scan and remove duplicate tracks (keeping the first occurrence), or merge any two playlists into the current playlist or a brand-new playlist.
+          - **Persian font fallback (`Vazirmatn`)**: bundled Vazirmatn static TTF weights (`400`–`700`, SIL OFL 1.1) as the global font fallback across MD3E and Hyper Glass themes on Android and Windows for crisp Persian track names, playlists, and lyrics.
+          - **Offline Mode & Wi-Fi-only auto-download**: 1-tap Offline toggle in Library and Settings (blocks remote streaming/downloads while playing cached/downloaded tracks normally), Wi-Fi-only download queue pausing/auto-resuming via `connectivity_plus`, and per-playlist `Auto-download on Wi-Fi`.
+          - **Private on-device Listening Stats (Mini Wrapped)**: tracks real listening time locally in `listening_stats.json` (never uploaded) with `7 Days` / `30 Days` / `All Time` tabs, daily activity chart, Top Tracks, and Top Artists.
+          - **Shareable Lyric Cards**: pick 1–5 lyric lines from any lyrics view and export a styled PNG card (`Glass` / `Dynamic` / `Dark`) with automatic Persian RTL & Vazirmatn rendering — native Android Share Sheet via `FileProvider` and native Save dialog on Desktop.
           - **Automatic per-release changelog**: every release automatically lists exact commits and changed files at the top of both GitHub Releases and the in-app update dialog.
           - **Offline Cache Play**: PlayPlay v5 `.ogg` tracks are indexed automatically with full metadata and play offline before network/region checks.
           - **Permanent In-App Downloads**: isolated `offline_downloads/` folder (immune to LRU cache eviction), track `⋮` menu & playlist download-all actions, progress badges, `Library → Downloads & Cache` screen, and Storage controls.

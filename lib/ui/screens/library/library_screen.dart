@@ -9,6 +9,8 @@ import '../../../models/artist.dart';
 import '../../../models/playlist.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/library_provider.dart';
+import '../../../providers/listening_stats_provider.dart';
+import '../../../providers/playback_provider.dart';
 import '../../../providers/preferences_provider.dart';
 import '../../../theme/flutify_tokens.dart';
 import '../../../theme/md3e_shapes.dart';
@@ -18,8 +20,10 @@ import '../../widgets/create_playlist_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_pill.dart';
 import '../../widgets/menu/desktop_menu.dart';
+import '../../widgets/toast/app_toast.dart';
 import '../../widgets/user_avatar.dart';
 import 'downloads_screen.dart';
+import 'listening_stats_screen.dart';
 
 enum _LibraryFilter { playlists, artists, albums, downloads }
 
@@ -33,6 +37,7 @@ class _LibraryItem {
   final bool pinned;
   final bool isLikedSongs;
   final bool isDownloads;
+  final bool isStats;
   final VoidCallback onTap;
 
   const _LibraryItem({
@@ -45,6 +50,7 @@ class _LibraryItem {
     this.pinned = false,
     this.isLikedSongs = false,
     this.isDownloads = false,
+    this.isStats = false,
   });
 }
 
@@ -101,6 +107,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     int downloadedCount,
     int cachedCount,
     bool showDownloads,
+    int statsPlays,
+    int statsMinutes,
+    bool showStats,
     LibrarySort sort,
   ) {
     final library = context.read<LibraryProvider>();
@@ -119,6 +128,31 @@ class _LibraryScreenState extends State<LibraryScreen> {
           isDownloads: true,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
+          ),
+        ),
+      );
+    }
+
+    if (showStats && _filter == null) {
+      final hours = statsMinutes ~/ 60;
+      final mins = statsMinutes % 60;
+      final timeLabel = hours > 0
+          ? l10n.statsHoursMinutes(hours, mins)
+          : l10n.statsMinutesShort(statsMinutes);
+      items.add(
+        _LibraryItem(
+          id: '__listening_stats__',
+          title: l10n.statsTitle,
+          subtitle: statsPlays > 0
+              ? '${l10n.statsPlaysCount(statsPlays)} · $timeLabel'
+              : l10n.statsSubtitle,
+          imageUrl: '',
+          pinned: true,
+          isStats: true,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ListeningStatsScreen(),
+            ),
           ),
         ),
       );
@@ -223,6 +257,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ? (0, 0, false)
               : (d.downloadedCount, d.cachedTracks.length, true),
         );
+    final (statsPlays, statsMinutes, hasStats) = context
+        .select<ListeningStatsProvider?, (int, int, bool)>(
+          (s) => s == null
+              ? (0, 0, false)
+              : (s.totalPlays, s.totalPlayedMs ~/ 60000, true),
+        );
+    final offlineMode = context.select<PreferencesProvider?, bool>(
+      (p) => p?.prefs.offlineMode ?? false,
+    );
     final sort =
         context.select<PreferencesProvider?, LibrarySort?>(
           (p) => p?.prefs.librarySort,
@@ -236,6 +279,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       downloadedCount,
       cachedCount,
       hasDownloads,
+      statsPlays,
+      statsMinutes,
+      hasStats,
       sort,
     );
 
@@ -338,6 +384,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               setState(() => _filter = _filter == f ? null : f),
                         ),
                       ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: FilterPill(
+                      label: l10n.offlineMode,
+                      isSelected: offlineMode,
+                      onTap: () {
+                        final prefs = context.read<PreferencesProvider?>();
+                        final playback = context.read<PlaybackProvider?>();
+                        final downloads = context.read<DownloadsProvider?>();
+                        final next = !offlineMode;
+                        if (prefs != null) {
+                          prefs.update(prefs.prefs.copyWith(offlineMode: next));
+                        }
+                        playback?.setOfflineMode(next);
+                        downloads?.setOfflineMode(next);
+                        AppToast.show(
+                          context,
+                          next
+                              ? l10n.toastOfflineModeOn
+                              : l10n.toastOfflineModeOff,
+                          icon: next
+                              ? Icons.cloud_off_rounded
+                              : Icons.cloud_done_rounded,
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -584,6 +657,26 @@ class _ItemCover extends StatelessWidget {
         ),
         child: Icon(
           Icons.offline_pin_rounded,
+          color: colorScheme.onPrimary,
+          size: 28,
+        ),
+      );
+    }
+    if (item.isStats) {
+      final colorScheme = Theme.of(context).colorScheme;
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [colorScheme.tertiary, colorScheme.primary],
+          ),
+          borderRadius: context.tokens.radius(MD3EShapes.radiusSmall),
+        ),
+        child: Icon(
+          Icons.insights_rounded,
           color: colorScheme.onPrimary,
           size: 28,
         ),

@@ -7,6 +7,7 @@ import '../../../models/track.dart';
 import '../../../theme/flutify_tokens.dart';
 import '../../screens/player/immersive_lyrics_screen.dart';
 import '../../screens/player/lyrics/glass_icon_button.dart';
+import '../../screens/player/lyrics/lyric_card_sheet.dart';
 import '../../screens/player/lyrics/lyrics_backdrop.dart';
 import '../../screens/player/lyrics/lyrics_translation_controls.dart';
 import '../../screens/player/lyrics/lyrics_view.dart';
@@ -104,6 +105,14 @@ class PanelLyricsCard extends StatelessWidget {
                             : _CardLabel(text: l10n.lyricsTitle),
                       ),
                       const LyricsTranslationButton(),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        icon: Icons.style_rounded,
+                        tooltip: l10n.lyricCardShare,
+                        size: 36,
+                        onPressed: () =>
+                            LyricCardSheet.show(context, track: track),
+                      ),
                       const SizedBox(width: 8),
                       GlassIconButton(
                         icon: expanded

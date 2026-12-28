@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/track.dart';
@@ -31,6 +32,10 @@ class DownloadsProvider extends ChangeNotifier {
   final Map<String, String> _errors = {};
   int _activeCount = 0;
   bool _disposed = false;
+  bool _offlineMode = false;
+  bool _wifiOnly = false;
+  bool _onWifi = true;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
   DownloadsProvider({
     required this.store,
@@ -38,6 +43,55 @@ class DownloadsProvider extends ChangeNotifier {
     this.prefetchArtwork,
   }) {
     store.onChanged = refresh;
+    _initConnectivity();
+  }
+
+  void _initConnectivity() {
+    try {
+      final connectivity = Connectivity();
+      unawaited(
+        connectivity
+            .checkConnectivity()
+            .then(_applyConnectivity)
+            .catchError((Object _) {}),
+      );
+      _connectivitySub = connectivity.onConnectivityChanged.listen(
+        _applyConnectivity,
+        onError: (Object _) {},
+      );
+    } catch (_) {
+      // Tests without platform channel plugins default to Wi-Fi allowed.
+    }
+  }
+
+  void _applyConnectivity(List<ConnectivityResult> results) {
+    final onWifi =
+        results.contains(ConnectivityResult.wifi) ||
+        results.contains(ConnectivityResult.ethernet);
+    if (onWifi == _onWifi || _disposed) return;
+    _onWifi = onWifi;
+    notifyListeners();
+    if (!_networkDownloadBlocked) _pumpQueue();
+  }
+
+  bool get offlineMode => _offlineMode;
+  bool get downloadOnWifiOnly => _wifiOnly;
+  bool get onWifi => _onWifi;
+  bool get _networkDownloadBlocked => _offlineMode || (_wifiOnly && !_onWifi);
+  bool get waitingForWifi => _queue.isNotEmpty && _networkDownloadBlocked;
+
+  void setOfflineMode(bool value) {
+    if (_offlineMode == value) return;
+    _offlineMode = value;
+    notifyListeners();
+    if (!_networkDownloadBlocked) _pumpQueue();
+  }
+
+  void setDownloadOnWifiOnly(bool value) {
+    if (_wifiOnly == value) return;
+    _wifiOnly = value;
+    notifyListeners();
+    if (!_networkDownloadBlocked) _pumpQueue();
   }
 
   bool isDownloaded(String trackId) => store.isDownloaded(trackId);
@@ -108,10 +162,22 @@ class DownloadsProvider extends ChangeNotifier {
   }
 
   void _pumpQueue() {
+    if (_disposed || _activeCount >= _maxConcurrent || _queue.isEmpty) return;
+    final deferred = <SpotifyTrack>[];
     while (!_disposed && _activeCount < _maxConcurrent && _queue.isNotEmpty) {
       final track = _queue.removeFirst();
+      final isLocalCopy = store.resolveOfflineAudio(track.id) != null;
+      if (!isLocalCopy && _networkDownloadBlocked) {
+        deferred.add(track);
+        continue;
+      }
       _activeCount++;
       unawaited(_downloadOne(track));
+    }
+    if (deferred.isNotEmpty) {
+      for (final t in deferred.reversed) {
+        _queue.addFirst(t);
+      }
     }
   }
 
@@ -222,6 +288,7 @@ class DownloadsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_connectivitySub?.cancel());
     if (identical(store.onChanged, refresh)) {
       store.onChanged = null;
     }

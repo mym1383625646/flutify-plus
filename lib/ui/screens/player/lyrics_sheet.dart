@@ -10,6 +10,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../widgets/lyrics_keep_awake.dart';
 import '../../widgets/player_controls.dart';
+import 'lyrics/lyric_card_sheet.dart';
 import 'lyrics/lyrics_backdrop.dart';
 import 'lyrics/lyrics_glass_controls.dart';
 import 'lyrics/lyrics_translation_controls.dart';
@@ -187,12 +188,23 @@ class _Header extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (track != null)
+                if (track != null) ...[
+                  IconButton(
+                    icon: const Icon(
+                      Icons.style_rounded,
+                      color: Colors.white70,
+                      size: 22,
+                    ),
+                    tooltip: context.l10n.lyricCardShare,
+                    onPressed: () =>
+                        LyricCardSheet.show(context, track: track!),
+                  ),
                   LikeButton(
                     track: track!,
                     size: 22,
                     inactiveColor: Colors.white70,
                   ),
+                ],
                 IconButton(
                   icon: const Icon(
                     Icons.keyboard_arrow_down_rounded,

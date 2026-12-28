@@ -263,8 +263,9 @@ class MD3ETheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colorScheme.surface,
       // Global default font family: TextStyles without an explicit family
-      // (buttons, navigation labels, etc.) use MiSans too.
+      // (buttons, navigation labels, etc.) use MiSans + Vazirmatn fallback.
       fontFamily: fontFamily,
+      fontFamilyFallback: MD3ETypography.fontFamilyFallback,
       textTheme: textTheme,
       extensions: [tokens],
       // Reduce motion: page transitions skip sliding / scaling and just

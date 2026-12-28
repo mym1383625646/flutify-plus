@@ -14,6 +14,7 @@ import '../../widgets/playback_scrubber.dart';
 import 'android_player_scene.dart';
 import 'immersive_lyrics_screen.dart';
 import 'lyrics/glass_icon_button.dart';
+import 'lyrics/lyric_card_sheet.dart';
 import 'lyrics/lyrics_backdrop.dart';
 import 'lyrics/lyrics_translation_controls.dart';
 import 'lyrics/lyrics_view.dart';
@@ -273,6 +274,13 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!desktop) ?superLyrics,
+        GlassIconButton(
+          icon: Icons.style_rounded,
+          size: 36,
+          tapSize: 36 + 2 * LyricsTranslationButton.playerTapInset,
+          tooltip: context.l10n.lyricCardShare,
+          onPressed: () => LyricCardSheet.show(context, track: widget.track),
+        ),
         const LyricsTranslationButton.player(),
         if (desktop) ?superLyrics,
         // The desktop dialog also offers an entry to immersive full-screen

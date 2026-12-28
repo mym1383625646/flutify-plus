@@ -273,6 +273,16 @@ class AppPreferences {
   /// recommendations (clamped to [minSmartShuffleInterval]..[maxSmartShuffleInterval]).
   final int smartShuffleInterval;
 
+  /// Offline mode: blocks remote audio streaming and network downloads while
+  /// keeping cached and downloaded tracks playing normally.
+  final bool offlineMode;
+
+  /// When true, network downloads wait until connected to Wi-Fi or Ethernet.
+  final bool downloadOnWifiOnly;
+
+  /// Playlist IDs flagged for automatic downloading when opened on Wi-Fi.
+  final List<String> autoDownloadPlaylistIds;
+
   const AppPreferences({
     this.language = AppLanguage.en,
     this.lyricsScale = 1.0,
@@ -334,6 +344,9 @@ class AppPreferences {
     this.useDesktopPlayPlayApi = false,
     this.stopPlaybackOnAppClose = true,
     this.smartShuffleInterval = defaultSmartShuffleInterval,
+    this.offlineMode = false,
+    this.downloadOnWifiOnly = false,
+    this.autoDownloadPlaylistIds = const [],
   });
 
   static const AppPreferences defaults = AppPreferences();
@@ -421,6 +434,9 @@ class AppPreferences {
     bool? useDesktopPlayPlayApi,
     bool? stopPlaybackOnAppClose,
     int? smartShuffleInterval,
+    bool? offlineMode,
+    bool? downloadOnWifiOnly,
+    List<String>? autoDownloadPlaylistIds,
   }) {
     return AppPreferences(
       language: language ?? this.language,
@@ -520,6 +536,11 @@ class AppPreferences {
               maxSmartShuffleInterval,
             )
           : this.smartShuffleInterval,
+      offlineMode: offlineMode ?? this.offlineMode,
+      downloadOnWifiOnly: downloadOnWifiOnly ?? this.downloadOnWifiOnly,
+      autoDownloadPlaylistIds: autoDownloadPlaylistIds == null
+          ? this.autoDownloadPlaylistIds
+          : List.unmodifiable(autoDownloadPlaylistIds.toSet()),
     );
   }
 
@@ -585,6 +606,9 @@ class AppPreferences {
     'useDesktopPlayPlayApi': useDesktopPlayPlayApi,
     'stopPlaybackOnAppClose': stopPlaybackOnAppClose,
     'smartShuffleInterval': smartShuffleInterval,
+    'offlineMode': offlineMode,
+    'downloadOnWifiOnly': downloadOnWifiOnly,
+    'autoDownloadPlaylistIds': autoDownloadPlaylistIds,
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
@@ -804,6 +828,19 @@ class AppPreferences {
               maxSmartShuffleInterval,
             )
           : d.smartShuffleInterval,
+      offlineMode: flag(json['offlineMode'], d.offlineMode),
+      downloadOnWifiOnly: flag(
+        json['downloadOnWifiOnly'],
+        d.downloadOnWifiOnly,
+      ),
+      autoDownloadPlaylistIds: json['autoDownloadPlaylistIds'] is List
+          ? List.unmodifiable(
+              (json['autoDownloadPlaylistIds'] as List)
+                  .whereType<String>()
+                  .where((v) => v.isNotEmpty)
+                  .toSet(),
+            )
+          : d.autoDownloadPlaylistIds,
     );
   }
 
@@ -829,6 +866,17 @@ class AppPreferences {
     final next = {...playlistTrackSorts}..remove(playlistId);
     if (sort != null) next[playlistId] = sort;
     return copyWith(playlistTrackSorts: next);
+  }
+
+  /// Toggles Wi-Fi auto-download for [playlistId].
+  AppPreferences withAutoDownloadPlaylist(String playlistId, bool enabled) {
+    final next = Set<String>.from(autoDownloadPlaylistIds);
+    if (enabled) {
+      if (playlistId.isNotEmpty) next.add(playlistId);
+    } else {
+      next.remove(playlistId);
+    }
+    return copyWith(autoDownloadPlaylistIds: next.toList());
   }
 
   @override
@@ -893,7 +941,10 @@ class AppPreferences {
       other.superScreen == superScreen &&
       other.useDesktopPlayPlayApi == useDesktopPlayPlayApi &&
       other.stopPlaybackOnAppClose == stopPlaybackOnAppClose &&
-      other.smartShuffleInterval == smartShuffleInterval;
+      other.smartShuffleInterval == smartShuffleInterval &&
+      other.offlineMode == offlineMode &&
+      other.downloadOnWifiOnly == downloadOnWifiOnly &&
+      listEquals(other.autoDownloadPlaylistIds, autoDownloadPlaylistIds);
 
   @override
   int get hashCode => Object.hashAll([
@@ -959,5 +1010,8 @@ class AppPreferences {
     useDesktopPlayPlayApi,
     stopPlaybackOnAppClose,
     smartShuffleInterval,
+    offlineMode,
+    downloadOnWifiOnly,
+    Object.hashAll(autoDownloadPlaylistIds),
   ]);
 }

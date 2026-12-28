@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../models/app_preferences.dart';
 import '../../../../models/playback_state.dart' show SpotifyRepeatMode;
+import '../../../../providers/downloads_provider.dart';
 import '../../../../providers/playback_provider.dart';
 import '../../../../providers/preferences_provider.dart';
 import '../../../../services/auth/playplay_desktop_auth_service.dart';
@@ -48,6 +49,12 @@ class PlaybackSection extends StatelessWidget {
     );
     final smartShuffleInterval = context.select<PreferencesProvider, int>(
       (p) => p.prefs.smartShuffleInterval,
+    );
+    final offlineMode = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.offlineMode,
+    );
+    final downloadWifiOnly = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.downloadOnWifiOnly,
     );
     final playPlayAuth = context.read<PlayPlayDesktopAuthService?>();
     final audioLoader = playback.audioLoader;
@@ -145,6 +152,27 @@ class PlaybackSection extends StatelessWidget {
           subtitle: l10n.settingsAutoplaySubtitle,
           value: autoplay,
           onChanged: playback.setAutoplay,
+        ),
+        SettingsSwitchTile(
+          title: l10n.settingsOfflineMode,
+          subtitle: l10n.settingsOfflineModeSubtitle,
+          value: offlineMode,
+          onChanged: (v) {
+            preferences.update(preferences.prefs.copyWith(offlineMode: v));
+            playback.setOfflineMode(v);
+            context.read<DownloadsProvider?>()?.setOfflineMode(v);
+          },
+        ),
+        SettingsSwitchTile(
+          title: l10n.settingsDownloadWifiOnly,
+          subtitle: l10n.settingsDownloadWifiOnlySubtitle,
+          value: downloadWifiOnly,
+          onChanged: (v) {
+            preferences.update(
+              preferences.prefs.copyWith(downloadOnWifiOnly: v),
+            );
+            context.read<DownloadsProvider?>()?.setDownloadOnWifiOnly(v);
+          },
         ),
         SettingsTile(
           title: l10n.settingsSmartShuffleInterval,

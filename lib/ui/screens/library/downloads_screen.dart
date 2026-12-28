@@ -265,6 +265,28 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                           ),
                       ],
                     ),
+                    if (downloads?.waitingForWifi == true) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.wifi_off_rounded,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.downloadsWaitingForWifi,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.primary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (visibleTracks.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Row(

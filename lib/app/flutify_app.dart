@@ -12,6 +12,7 @@ import '../providers/auth_provider.dart';
 import '../providers/connect_provider.dart';
 import '../providers/downloads_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/listening_stats_provider.dart';
 import '../providers/playback_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../providers/sleep_timer_provider.dart';
@@ -37,6 +38,7 @@ import '../services/media_controls/media_controls_sync.dart';
 import '../services/media_controls/system_media_controls.dart';
 import '../services/network/network_proxy.dart';
 import '../services/offline/offline_audio_store.dart';
+import '../services/stats/listening_stats_store.dart';
 import '../services/playback/playback_region_gate.dart';
 import '../services/playback_session_store.dart';
 import '../services/protocol/audio_cache_store.dart';
@@ -210,6 +212,9 @@ class FlutifyApp extends StatelessWidget {
           create: (_) {
             final store = offlineAudioStore;
             if (store == null) return null;
+            final initialPrefs = AppPreferences.decode(
+              storageService.preferences.preferencesJson,
+            );
             return DownloadsProvider(
               store: store,
               playPlaySource: trackAudioLoader is PlayPlayTrackAudioSource
@@ -219,7 +224,9 @@ class FlutifyApp extends StatelessWidget {
                 await CachedNetworkImageProvider.defaultCacheManager
                     .downloadFile(url);
               },
-            );
+            )
+              ..setOfflineMode(initialPrefs.offlineMode)
+              ..setDownloadOnWifiOnly(initialPrefs.downloadOnWifiOnly);
           },
         ),
         ChangeNotifierProvider(
@@ -242,6 +249,12 @@ class FlutifyApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (ctx) => SleepTimerProvider(ctx.read<PlaybackProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => ListeningStatsProvider(
+            store: ListeningStatsStore(),
+            playback: ctx.read<PlaybackProvider>(),
+          ),
         ),
         ChangeNotifierProvider(
           create: (_) => LibraryProvider(
@@ -340,6 +353,7 @@ class FlutifyApp extends StatelessWidget {
       defaultRepeatMode: initialPrefs.defaultRepeatMode,
     );
     playback.setSmartShuffleInterval(initialPrefs.smartShuffleInterval);
+    playback.setOfflineMode(initialPrefs.offlineMode);
     final downloads = ctx.read<DownloadsProvider?>();
     if (downloads != null) {
       playback.onTrackMetadataCached = downloads.onTrackPlayed;

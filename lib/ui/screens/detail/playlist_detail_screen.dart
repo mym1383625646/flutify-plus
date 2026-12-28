@@ -229,12 +229,26 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
               final tracks = _fetched?.tracks ?? const [];
               if (tracks.isNotEmpty) {
                 unawaited(_checkAccountEditable(tracks.first));
+                unawaited(_maybeAutoDownloadPlaylist(tracks));
               }
             }
             if (!completer.isCompleted) completer.complete();
           },
         );
     return completer.future;
+  }
+
+  bool _autoDownloadTriggered = false;
+
+  Future<void> _maybeAutoDownloadPlaylist(List<SpotifyTrack> tracks) async {
+    if (_autoDownloadTriggered || tracks.isEmpty) return;
+    final prefs = context.read<PreferencesProvider?>();
+    if (prefs == null) return;
+    if (!prefs.prefs.autoDownloadPlaylistIds.contains(widget.playlist.id)) {
+      return;
+    }
+    _autoDownloadTriggered = true;
+    context.read<DownloadsProvider?>()?.enqueuePlaylist(tracks);
   }
 
   Future<void> _checkAccountEditable(SpotifyTrack sampleTrack) async {
@@ -589,13 +603,65 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                             unawaited(
                               _handleMergePlaylist(playlist, tracks, canEdit),
                             );
+                          } else if (value == 'auto_download') {
+                            final prefs = context.read<PreferencesProvider?>();
+                            if (prefs == null) return;
+                            final currentlyOn = prefs
+                                .prefs
+                                .autoDownloadPlaylistIds
+                                .contains(playlist.id);
+                            final next = !currentlyOn;
+                            prefs.update(
+                              prefs.prefs.withAutoDownloadPlaylist(
+                                playlist.id,
+                                next,
+                              ),
+                            );
+                            if (next) {
+                              context
+                                  .read<DownloadsProvider?>()
+                                  ?.enqueuePlaylist(tracks);
+                            }
+                            AppToast.show(
+                              context,
+                              next
+                                  ? l10n.toastAutoDownloadEnabled
+                                  : l10n.toastAutoDownloadDisabled,
+                              icon: next
+                                  ? Icons.wifi_rounded
+                                  : Icons.wifi_off_rounded,
+                            );
                           }
                         },
                         itemBuilder: (context) {
                           final isDesktop = ShellBreakpoints.isDesktop(
                             MediaQuery.sizeOf(context).width,
                           );
+                          final autoDl =
+                              context
+                                  .read<PreferencesProvider?>()
+                                  ?.prefs
+                                  .autoDownloadPlaylistIds
+                                  .contains(playlist.id) ??
+                              false;
                           return [
+                            if (tracks.isNotEmpty)
+                              isDesktop
+                                  ? PopupMenuItem(
+                                      value: 'auto_download',
+                                      child: Text(
+                                        autoDl
+                                            ? '✓ ${l10n.playlistAutoDownloadWifi}'
+                                            : l10n.playlistAutoDownloadWifi,
+                                      ),
+                                    )
+                                  : MobileMenu.item(
+                                      'auto_download',
+                                      autoDl
+                                          ? Icons.download_done_rounded
+                                          : Icons.wifi_rounded,
+                                      l10n.playlistAutoDownloadWifi,
+                                    ),
                             if (canEdit && tracks.length > 1)
                               isDesktop
                                   ? PopupMenuItem(
