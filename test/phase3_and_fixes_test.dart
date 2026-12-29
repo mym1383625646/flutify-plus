@@ -1,3 +1,4 @@
+import 'package:flutify_app/l10n/app_locale.dart';
 import 'package:flutify_app/models/app_preferences.dart';
 import 'package:flutify_app/models/connect_cluster.dart';
 import 'package:flutify_app/models/equalizer_settings.dart';
@@ -5,9 +6,14 @@ import 'package:flutify_app/models/playback_context.dart';
 import 'package:flutify_app/models/playback_state.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/providers/playback_provider.dart';
+import 'package:flutify_app/providers/preferences_provider.dart';
 import 'package:flutify_app/services/connect/receiver/receiver_queue_sync.dart';
 import 'package:flutify_app/services/storage_service.dart';
+import 'package:flutify_app/ui/screens/player/equalizer_sheet.dart';
+import 'package:flutify_app/ui/widgets/app_switch.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes/fake_audio_player_service.dart';
@@ -142,6 +148,49 @@ void main() {
       final decoded = AppPreferences.decode(prefs.encode());
       expect(decoded.equalizer, prefs.equalizer);
       expect(decoded.visualizerEnabled, isFalse);
+    });
+  });
+
+  group('EqualizerSheet widget', () {
+    testWidgets('renders presets, toggles enabled, selects preset, and resets', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.init();
+      final prefs = PreferencesProvider(storage.preferences);
+      addTearDown(prefs.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<PreferencesProvider>.value(
+          value: prefs,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocale.supportedLocales,
+            localizationsDelegates: AppLocale.delegates,
+            home: const Scaffold(body: EqualizerSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Equalizer & Bass Boost'), findsOneWidget);
+      expect(find.text('Rock'), findsOneWidget);
+      expect(find.text('60'), findsOneWidget);
+      expect(find.text('14k'), findsOneWidget);
+
+      await tester.tap(find.text('Rock'));
+      await tester.pumpAndSettle();
+      expect(prefs.prefs.equalizer.enabled, isTrue);
+      expect(prefs.prefs.equalizer.preset, EqualizerPreset.rock);
+
+      await tester.tap(find.byType(AppSwitch).first);
+      await tester.pumpAndSettle();
+      expect(prefs.prefs.equalizer.enabled, isFalse);
+
+      await tester.tap(find.byIcon(Icons.restart_alt_rounded));
+      await tester.pumpAndSettle();
+      expect(prefs.prefs.equalizer.preset, EqualizerPreset.flat);
+      expect(prefs.prefs.equalizer.isAllZero, isTrue);
     });
   });
 }

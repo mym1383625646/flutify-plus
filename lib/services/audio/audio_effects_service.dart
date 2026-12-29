@@ -45,4 +45,30 @@ class AudioEffectsService {
       }
     }
   }
+
+  Future<void> attachAndroidSession(int sessionId) async {
+    if (kIsWeb || !Platform.isAndroid || sessionId <= 0) return;
+    try {
+      await _channel.invokeMethod<bool>('attachSession', {
+        'sessionId': sessionId,
+      });
+    } on MissingPluginException {
+      // Tests or unsupported hosts safely ignore.
+    } on PlatformException {
+      // Device denied audio effects for this session.
+    }
+  }
+
+  Future<void> detachAndroidSession(int sessionId) async {
+    if (kIsWeb || !Platform.isAndroid || sessionId <= 0) return;
+    try {
+      await _channel.invokeMethod<bool>('detachSession', {
+        'sessionId': sessionId,
+      });
+    } on MissingPluginException {
+      // Tests or unsupported hosts safely ignore.
+    } on PlatformException {
+      // Ignore cleanup errors.
+    }
+  }
 }

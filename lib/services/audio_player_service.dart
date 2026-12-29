@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/track_playback_exception.dart';
+import 'audio/audio_effects_service.dart';
 import 'audio/audio_engine.dart';
 import 'downloading_audio_source.dart';
 import 'protocol/progressive_download.dart';
@@ -12,8 +15,31 @@ import 'protocol/progressive_download.dart';
 /// AudioPlayer instance is not exposed directly).
 class AudioPlayerService implements AudioEngine {
   final AudioPlayer _player;
+  StreamSubscription<int?>? _androidSessionSub;
+  int? _attachedAndroidSessionId;
 
-  AudioPlayerService([AudioPlayer? player]) : _player = player ?? AudioPlayer();
+  AudioPlayerService([AudioPlayer? player]) : _player = player ?? AudioPlayer() {
+    if (!kIsWeb && Platform.isAndroid) {
+      _attachSession(_player.androidAudioSessionId);
+      _androidSessionSub = _player.androidAudioSessionIdStream.listen(
+        _attachSession,
+        onError: (Object _) {},
+      );
+    }
+  }
+
+  void _attachSession(int? sessionId) {
+    final next = (sessionId != null && sessionId > 0) ? sessionId : null;
+    if (next == _attachedAndroidSessionId) return;
+    final prev = _attachedAndroidSessionId;
+    if (prev != null) {
+      unawaited(AudioEffectsService.instance.detachAndroidSession(prev));
+    }
+    _attachedAndroidSessionId = next;
+    if (next != null) {
+      unawaited(AudioEffectsService.instance.attachAndroidSession(next));
+    }
+  }
 
   @override
   Stream<Duration> get positionStream => _player.positionStream;
@@ -129,6 +155,9 @@ class AudioPlayerService implements AudioEngine {
 
   @override
   void dispose() {
+    unawaited(_androidSessionSub?.cancel());
+    _androidSessionSub = null;
+    _attachSession(null);
     _player.dispose();
   }
 }

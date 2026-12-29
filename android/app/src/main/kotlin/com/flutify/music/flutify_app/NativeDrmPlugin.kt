@@ -60,6 +60,7 @@ class NativeDrmPlugin(
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
+    private var attachedAudioSessionId: Int = 0
     private var requestedVolume = 1f
     private var eventSink: EventChannel.EventSink? = null
 
@@ -165,6 +166,19 @@ class NativeDrmPlugin(
         p.playWhenReady = autoplay
         p.setMediaItem(item, positionMs.coerceAtLeast(0L))
         p.prepare()
+        syncAudioSession(p.audioSessionId)
+    }
+
+    private fun syncAudioSession(sessionId: Int) {
+        val next = if (sessionId > 0) sessionId else 0
+        if (next == attachedAudioSessionId) return
+        if (attachedAudioSessionId > 0) {
+            AudioEffectsPlugin.detachSession(attachedAudioSessionId)
+        }
+        attachedAudioSessionId = next
+        if (next > 0) {
+            AudioEffectsPlugin.attachSession(next)
+        }
     }
 
     /// Whether the system has a Widevine CDM at all (some car head units and
@@ -221,6 +235,7 @@ class NativeDrmPlugin(
         p.volume = requestedVolume
         p.addListener(playerListener)
         player = p
+        syncAudioSession(p.audioSessionId)
         return p
     }
 
@@ -288,6 +303,7 @@ class NativeDrmPlugin(
     private fun release() {
         handler.removeCallbacks(positionTicker)
         tickerRunning = false
+        syncAudioSession(0)
         player?.release()
         player = null
     }
@@ -426,8 +442,10 @@ class NativeDrmPlugin(
             }
         }
 
-        override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) =
+        override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
             sendLog("audio session $audioSessionId")
+            handler.post { syncAudioSession(audioSessionId) }
+        }
 
         override fun onVolumeChanged(eventTime: AnalyticsListener.EventTime, volume: Float) =
             sendLog("player volume $volume")
