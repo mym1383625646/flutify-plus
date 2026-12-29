@@ -284,6 +284,26 @@ class AuthSessionStore {
     return results.every((ok) => ok);
   }
 
+  Future<void> expirePlayPlayTokens() async {
+    await Future.wait([
+      _prefs.setInt(_keyPlayPlayAccessExpiry, 0),
+      _prefs.setInt(_keyPlayPlayClientTokenExpiry, 0),
+    ]);
+  }
+
+  Future<void> clearPlayPlayCredentials() async {
+    await Future.wait(
+      [
+        _keyPlayPlayRefreshToken,
+        _keyPlayPlayDpopPem,
+        _keyPlayPlayAccessToken,
+        _keyPlayPlayAccessExpiry,
+        _keyPlayPlayClientToken,
+        _keyPlayPlayClientTokenExpiry,
+      ].map(_prefs.remove),
+    );
+  }
+
   Future<bool> setWebAccessToken(String token, int expiryMs) async {
     final results = await Future.wait([
       _prefs.setString(_keyWebAccessToken, token),

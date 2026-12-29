@@ -18,16 +18,18 @@ import '../../widgets/flutify_progress.dart';
 /// using the WebView's existing cookies (no opaque overlay, so if Spotify
 /// shows a consent or sign-in prompt the user can see and tap it directly).
 class PlayPlayAuthScreen extends StatefulWidget {
-  const PlayPlayAuthScreen({super.key});
+  final bool force;
 
-  static Future<bool> open(BuildContext context) async {
+  const PlayPlayAuthScreen({super.key, this.force = false});
+
+  static Future<bool> open(BuildContext context, {bool force = false}) async {
     final result = await Navigator.of(
       context,
       rootNavigator: true,
     ).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => const PlayPlayAuthScreen(),
+        builder: (_) => PlayPlayAuthScreen(force: force),
       ),
     );
     return result == true;
@@ -99,6 +101,7 @@ class _PlayPlayAuthScreenState extends State<PlayPlayAuthScreen> {
         }
       },
       timeout: const Duration(minutes: 2),
+      force: widget.force,
     );
     _finish(ok);
   }

@@ -8,6 +8,9 @@ import '../../../models/playback_context.dart';
 import '../../../models/track.dart';
 import '../../../providers/downloads_provider.dart';
 import '../../../providers/playback_provider.dart';
+import '../../../providers/preferences_provider.dart';
+import '../../../services/auth/playplay_desktop_auth_service.dart';
+import '../../../services/protocol/playplay_track_audio_source.dart';
 import '../../../theme/flutify_tokens.dart';
 import '../../../theme/md3e_shapes.dart';
 import '../../widgets/app_button.dart';
@@ -18,6 +21,8 @@ import '../../widgets/filter_pill.dart';
 import '../../widgets/flutify_dialog.dart';
 import '../../widgets/toast/app_toast.dart';
 import '../../widgets/track_tile.dart';
+import '../auth/playplay_auth_screen.dart';
+import '../settings/sections/playback_section.dart' show DesktopApiRiskDialog;
 
 enum _DownloadsTab { downloaded, cached }
 
@@ -152,6 +157,17 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final colorScheme = theme.colorScheme;
     final l10n = context.l10n;
     final downloads = context.watch<DownloadsProvider?>();
+    final preferences = context.read<PreferencesProvider?>();
+    final useDesktopPlayPlayApi =
+        context.select<PreferencesProvider?, bool>(
+          (p) => p?.prefs.useDesktopPlayPlayApi ?? false,
+        );
+    final playPlayAuth = context.read<PlayPlayDesktopAuthService?>();
+    final audioLoader = context.read<PlaybackProvider?>()?.audioLoader;
+    final playPlaySource = audioLoader is PlayPlayTrackAudioSource
+        ? audioLoader
+        : null;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     final downloadedTracks = downloads?.downloadedTracks ?? const [];
     final cachedTracks = downloads?.cachedTracks ?? const [];
@@ -315,6 +331,128 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           ),
 
           SliverToBoxAdapter(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([
+                if (playPlayAuth != null) playPlayAuth.credentialsVersion,
+                if (playPlaySource != null) playPlaySource.lastFailureNotifier,
+              ]),
+              builder: (context, _) {
+                final errorMessage =
+                    downloads?.lastError ??
+                    playPlaySource?.lastFailure ??
+                    playPlayAuth?.lastAuthError;
+                final hasError =
+                    errorMessage != null && errorMessage.isNotEmpty;
+                if (playPlayAuth != null && !useDesktopPlayPlayApi) {
+                  return _StatusBannerCard(
+                    icon: Icons.bolt_rounded,
+                    title: l10n.downloadsPlayPlayDisabledTitle,
+                    message: l10n.downloadsPlayPlayDisabledBody,
+                    actionLabel: l10n.downloadsEnablePlayPlay,
+                    isError: false,
+                    onAction: () async {
+                      final confirmed = await DesktopApiRiskDialog.show(
+                        context,
+                        isZh: isZh,
+                      );
+                      if (confirmed != true || !context.mounted) return;
+                      if (preferences != null) {
+                        preferences.update(
+                          preferences.prefs.copyWith(
+                            useDesktopPlayPlayApi: true,
+                          ),
+                        );
+                      }
+                      if (!playPlayAuth.hasDesktopCredentials) {
+                        final ok = await PlayPlayAuthScreen.open(context);
+                        if (!context.mounted) return;
+                        AppToast.show(
+                          context,
+                          ok
+                              ? l10n.downloadsPlayPlayAuthorizedToast
+                              : (playPlayAuth.lastAuthError ??
+                                    l10n.downloadsPlayPlayNeedsAuthTitle),
+                          icon: ok
+                              ? Icons.verified_rounded
+                              : Icons.warning_amber_rounded,
+                          tone: ok ? ToastTone.success : ToastTone.warning,
+                        );
+                      }
+                    },
+                  );
+                }
+                if (playPlayAuth != null &&
+                    useDesktopPlayPlayApi &&
+                    !playPlayAuth.hasDesktopCredentials) {
+                  return _StatusBannerCard(
+                    icon: Icons.login_rounded,
+                    title: l10n.downloadsPlayPlayNeedsAuthTitle,
+                    message: hasError
+                        ? '$errorMessage\n${l10n.downloadsPlayPlayNeedsAuthBody}'
+                        : l10n.downloadsPlayPlayNeedsAuthBody,
+                    actionLabel: l10n.downloadsAuthorizePlayPlay,
+                    isError: true,
+                    onAction: () async {
+                      final ok = await PlayPlayAuthScreen.open(context);
+                      if (!context.mounted) return;
+                      AppToast.show(
+                        context,
+                        ok
+                            ? l10n.downloadsPlayPlayAuthorizedToast
+                            : (playPlayAuth.lastAuthError ??
+                                  l10n.downloadsPlayPlayNeedsAuthTitle),
+                        icon: ok
+                            ? Icons.verified_rounded
+                            : Icons.warning_amber_rounded,
+                        tone: ok ? ToastTone.success : ToastTone.warning,
+                      );
+                    },
+                  );
+                }
+                if (hasError) {
+                  final failedTrack = downloads?.lastFailedTrackName;
+                  final displayError =
+                      failedTrack != null && failedTrack.isNotEmpty
+                      ? '$failedTrack: $errorMessage'
+                      : errorMessage;
+                  return _StatusBannerCard(
+                    icon: Icons.error_outline_rounded,
+                    title: l10n.downloadsPlayPlayErrorTitle,
+                    message: displayError,
+                    actionLabel: playPlayAuth != null
+                        ? l10n.downloadsReauthorizePlayPlay
+                        : null,
+                    isError: true,
+                    onDismiss: downloads?.clearLastError,
+                    onAction: playPlayAuth != null
+                        ? () async {
+                            final ok = await PlayPlayAuthScreen.open(
+                              context,
+                              force: true,
+                            );
+                            if (!context.mounted) return;
+                            if (ok) downloads?.clearLastError();
+                            AppToast.show(
+                              context,
+                              ok
+                                  ? l10n.downloadsPlayPlayAuthorizedToast
+                                  : (playPlayAuth.lastAuthError ??
+                                        l10n.downloadsPlayPlayErrorTitle),
+                              icon: ok
+                                  ? Icons.verified_rounded
+                                  : Icons.warning_amber_rounded,
+                              tone: ok ? ToastTone.success : ToastTone.warning,
+                            );
+                          }
+                        : null,
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+
+          SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Row(
@@ -405,6 +543,95 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
           const ContentBottomSpacer(),
         ],
+      ),
+    );
+  }
+}
+
+class _StatusBannerCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final bool isError;
+  final VoidCallback? onAction;
+  final VoidCallback? onDismiss;
+
+  const _StatusBannerCard({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.isError,
+    this.actionLabel,
+    this.onAction,
+    this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final bg = isError
+        ? colorScheme.errorContainer.withValues(alpha: 0.45)
+        : colorScheme.primaryContainer.withValues(alpha: 0.45);
+    final fg = isError ? colorScheme.error : colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: context.tokens.radius(MD3EShapes.radiusLarge),
+          border: Border.all(color: fg.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 20, color: fg),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        message,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onDismiss != null)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onDismiss,
+                  ),
+              ],
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 10),
+              AppButton.filled(
+                onPressed: onAction,
+                child: Text(actionLabel!),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

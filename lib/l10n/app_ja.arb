@@ -1652,5 +1652,14 @@
   "eqPresetClassical": "クラシック",
   "eqPresetCustom": "カスタム",
   "settingsVisualizer": "オーディオビジュアライザー",
-  "settingsVisualizerSubtitle": "再生画面のアートワーク上にスペクトラムを表示します"
+  "settingsVisualizerSubtitle": "再生画面のアートワーク上にスペクトラムを表示します",
+  "downloadsPlayPlayDisabledTitle": "再生キャッシュは一時停止中です",
+  "downloadsPlayPlayDisabledBody": "再生した曲を自動でキャッシュし、オフライン用にダウンロードするには Desktop API（PlayPlay v5）を有効にしてください。",
+  "downloadsEnablePlayPlay": "PlayPlay v5 を有効化",
+  "downloadsPlayPlayNeedsAuthTitle": "Desktop PlayPlay の認証が必要です",
+  "downloadsPlayPlayNeedsAuthBody": "オフラインダウンロードと自動キャッシュを使うには Desktop PlayPlay を認証してください。",
+  "downloadsAuthorizePlayPlay": "今すぐ認証",
+  "downloadsPlayPlayErrorTitle": "オフライン再生エラー",
+  "downloadsReauthorizePlayPlay": "再認証",
+  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay を認証しました"
 }

@@ -17,6 +17,16 @@ import 'eme_track_audio_source.dart';
 import 'track_audio_loader.dart';
 import 'track_metadata.dart';
 
+class _PlayPlayHttpError implements Exception {
+  final int statusCode;
+  final String message;
+
+  const _PlayPlayHttpError(this.statusCode, this.message);
+
+  @override
+  String toString() => message;
+}
+
 /// Pure-Rust PlayPlay v5 + hardware AES-128-CTR track audio source.
 ///
 /// Replaces WebView2 / Widevine EME for music tracks:
@@ -68,6 +78,16 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   /// Diagnostic state for the most recent playback attempt.
   bool lastUsedPlayPlay = false;
   String? lastFailure;
+  final ValueNotifier<String?> lastFailureNotifier = ValueNotifier<String?>(
+    null,
+  );
+
+  void _setFailure(String? value) {
+    lastFailure = value;
+    if (lastFailureNotifier.value != value) {
+      lastFailureNotifier.value = value;
+    }
+  }
 
   PlayPlayTrackAudioSource({
     required this.desktopAuth,
@@ -208,7 +228,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
           final hit = store.resolveOfflineAudio(trackId);
           if (hit != null) {
             lastUsedPlayPlay = true;
-            lastFailure = null;
+            _setFailure(null);
             progress?.call(1.0);
             return _buildLoadedAudio(trackId, hit.fileIdHex, hit.file);
           }
@@ -229,7 +249,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       final imported = await desktopAuth.tryImportLocalDbrts();
       if (!imported) {
         lastUsedPlayPlay = false;
-        lastFailure = 'Desktop PlayPlay credentials not authorized';
+        _setFailure('Desktop PlayPlay credentials not authorized');
         return runFallback();
       }
     }
@@ -240,11 +260,11 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       try {
         final loaded = await _loadPlayPlayTrack(trackId, progress);
         lastUsedPlayPlay = true;
-        lastFailure = null;
+        _setFailure(null);
         return loaded;
       } catch (e) {
         lastUsedPlayPlay = false;
-        lastFailure = e.toString();
+        _setFailure(e.toString());
         debugPrint(
           '[playplay-src] PlayPlay v5 failed for $trackId ($e), falling back to EME',
         );
@@ -269,13 +289,21 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     if (!desktopAuth.hasDesktopCredentials) {
       final imported = await desktopAuth.tryImportLocalDbrts();
       if (!imported) {
+        _setFailure('Desktop PlayPlay auth required for downloads');
         throw const TrackPlaybackException(
           TrackPlaybackFailure.webSignInRequired,
           'Desktop PlayPlay auth required for downloads',
         );
       }
     }
-    return _downloadAndDecryptPlayPlay(trackId, progress);
+    try {
+      final result = await _downloadAndDecryptPlayPlay(trackId, progress);
+      _setFailure(null);
+      return result;
+    } catch (e) {
+      _setFailure(e.toString());
+      rethrow;
+    }
   }
 
   @override
@@ -294,6 +322,19 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   }
 
   Future<({File file, String fileIdHex})> _downloadAndDecryptPlayPlay(
+    String trackId,
+    void Function(double progress)? progress,
+  ) async {
+    try {
+      return await _downloadAndDecryptPlayPlayOnce(trackId, progress);
+    } on _PlayPlayHttpError catch (e) {
+      if (e.statusCode != 401) rethrow;
+      await desktopAuth.expireCachedTokens();
+      return _downloadAndDecryptPlayPlayOnce(trackId, progress);
+    }
+  }
+
+  Future<({File file, String fileIdHex})> _downloadAndDecryptPlayPlayOnce(
     String trackId,
     void Function(double progress)? progress,
   ) async {
@@ -430,7 +471,10 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       body: body,
     );
     if (resp.statusCode != 200) {
-      throw StateError('extended-metadata HTTP ${resp.statusCode}');
+      throw _PlayPlayHttpError(
+        resp.statusCode,
+        'extended-metadata HTTP ${resp.statusCode}',
+      );
     }
     final files = <int, String>{};
     void scan(Uint8List buf, int depth) {
@@ -493,7 +537,10 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       body: reqPb,
     );
     if (resp.statusCode != 200) {
-      throw StateError('PlayPlay HTTP ${resp.statusCode}');
+      throw _PlayPlayHttpError(
+        resp.statusCode,
+        'PlayPlay HTTP ${resp.statusCode}',
+      );
     }
     for (final (fn, wt, _, bytesVal) in _parseFields(resp.bodyBytes)) {
       if (fn == 1 && wt == 2 && bytesVal != null && bytesVal.length == 16) {
@@ -521,7 +568,10 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       },
     );
     if (resp.statusCode != 200) {
-      throw StateError('storage-resolve HTTP ${resp.statusCode}');
+      throw _PlayPlayHttpError(
+        resp.statusCode,
+        'storage-resolve HTTP ${resp.statusCode}',
+      );
     }
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     final urls = data['cdnurl'] as List<dynamic>?;

@@ -33,16 +33,46 @@ class PlayPlayDesktopAuthService {
 
   final AuthSessionStore _storage;
   final http.Client _client;
+  final String Function(
+    String pem,
+    String htm,
+    String htu, {
+    String? nonce,
+  })
+  _dpopSigner;
+
+  /// Incremented whenever PlayPlay credentials are saved or cleared so UI
+  /// tiles can update live.
+  final ValueNotifier<int> credentialsVersion = ValueNotifier<int>(0);
+
+  /// Last error recorded during Desktop PlayPlay authorization or token refresh.
+  String? lastAuthError;
 
   Future<String>? _accessInFlight;
   Future<String>? _clientTokenInFlight;
 
-  PlayPlayDesktopAuthService(this._storage, [http.Client? client])
-    : _client = client ?? http.Client();
+  PlayPlayDesktopAuthService(
+    this._storage, [
+    http.Client? client,
+    @visibleForTesting
+    String Function(String pem, String htm, String htu, {String? nonce})?
+    dpopSigner,
+  ]) : _client = client ?? http.Client(),
+       _dpopSigner = dpopSigner ?? PlayPlayNativeFfi.makeDpopJwt;
 
   bool get hasDesktopCredentials =>
       _storage.playPlayRefreshToken.isNotEmpty &&
       _storage.playPlayDpopPem.isNotEmpty;
+
+  Future<void> clearCredentials() async {
+    await _storage.clearPlayPlayCredentials();
+    lastAuthError = null;
+    credentialsVersion.value++;
+  }
+
+  Future<void> expireCachedTokens() async {
+    await _storage.expirePlayPlayTokens();
+  }
 
   static bool _isFresh(int expiryMs) =>
       expiryMs > DateTime.now().millisecondsSinceEpoch + _refreshMarginMs;
@@ -60,8 +90,10 @@ class PlayPlayDesktopAuthService {
   Future<bool> authorizeViaWebView(
     Future<void> Function(String url) navigateWebView, {
     Duration timeout = const Duration(seconds: 25),
+    bool force = false,
   }) async {
-    if (hasDesktopCredentials) return true;
+    if (!force && hasDesktopCredentials) return true;
+    lastAuthError = null;
 
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final redirectUri = 'http://127.0.0.1:${server.port}/login';
@@ -120,12 +152,17 @@ class PlayPlayDesktopAuthService {
       debugPrint(
         '[playplay-auth] Zero-click Desktop DPoP authorization succeeded',
       );
+      credentialsVersion.value++;
       return true;
     } catch (e) {
+      lastAuthError = e.toString();
       debugPrint(
-        '[playplay-auth] Silent OAuth2 PKCE failed ($e), trying local dbrts fallback',
+        '[playplay-auth] Silent OAuth2 PKCE failed ($e)${force ? '' : ', trying local dbrts fallback'}',
       );
-      return await tryImportLocalDbrts();
+      if (force) return false;
+      final imported = await tryImportLocalDbrts();
+      if (imported) credentialsVersion.value++;
+      return imported;
     } finally {
       await sub.cancel();
       await server.close(force: true);
@@ -141,7 +178,7 @@ class PlayPlayDesktopAuthService {
     const tokenUrl = 'https://accounts.spotify.com/api/token';
     String? nonce;
     for (var attempt = 0; attempt < 2; attempt++) {
-      final dpop = PlayPlayNativeFfi.makeDpopJwt(
+      final dpop = _dpopSigner(
         dpopPem,
         'POST',
         tokenUrl,
@@ -274,7 +311,7 @@ class PlayPlayDesktopAuthService {
     String? nonce;
 
     for (var attempt = 0; attempt < 2; attempt++) {
-      final dpop = PlayPlayNativeFfi.makeDpopJwt(
+      final dpop = _dpopSigner(
         pem,
         'POST',
         tokenUrl,
@@ -313,6 +350,13 @@ class PlayPlayDesktopAuthService {
       if (nextNonce != null && nextNonce.isNotEmpty && attempt == 0) {
         nonce = nextNonce;
         continue;
+      }
+      if ((resp.statusCode == 400 || resp.statusCode == 401) &&
+          (resp.statusCode == 401 ||
+              resp.body.contains('invalid_grant') ||
+              resp.body.contains('revoked') ||
+              resp.body.contains('invalid_token'))) {
+        await clearCredentials();
       }
       throw StateError(
         'Desktop DPoP refresh failed HTTP ${resp.statusCode}: ${resp.body}',

@@ -30,6 +30,8 @@ class DownloadsProvider extends ChangeNotifier {
   final Queue<SpotifyTrack> _queue = Queue<SpotifyTrack>();
   final Map<String, double> _progress = {};
   final Map<String, String> _errors = {};
+  String? _lastError;
+  String? _lastFailedTrackName;
   int _activeCount = 0;
   bool _disposed = false;
   bool _offlineMode = false;
@@ -99,6 +101,15 @@ class DownloadsProvider extends ChangeNotifier {
   bool isDownloading(String trackId) => _progress.containsKey(trackId);
   double? progressOf(String trackId) => _progress[trackId];
   String? errorOf(String trackId) => _errors[trackId];
+  String? get lastError => _lastError;
+  String? get lastFailedTrackName => _lastFailedTrackName;
+
+  void clearLastError() {
+    if (_lastError == null && _lastFailedTrackName == null) return;
+    _lastError = null;
+    _lastFailedTrackName = null;
+    notifyListeners();
+  }
 
   List<SpotifyTrack> get downloadedTracks => store.downloadedTracks;
   List<SpotifyTrack> get cachedTracks => store.cachedTracks;
@@ -223,9 +234,13 @@ class DownloadsProvider extends ChangeNotifier {
         unawaited(prefetchArtwork!(track.coverUrl).catchError((Object _) {}));
       }
       _errors.remove(track.id);
+      _lastError = null;
+      _lastFailedTrackName = null;
     } catch (e) {
       debugPrint('[downloads] Failed ${track.id}: $e');
       _errors[track.id] = e.toString();
+      _lastError = e.toString();
+      _lastFailedTrackName = track.name;
     } finally {
       _progress.remove(track.id);
       _activeCount--;
@@ -243,6 +258,8 @@ class DownloadsProvider extends ChangeNotifier {
   Future<int> clearDownloads() async {
     final freed = await store.clearDownloads();
     _errors.clear();
+    _lastError = null;
+    _lastFailedTrackName = null;
     if (!_disposed) notifyListeners();
     return freed;
   }

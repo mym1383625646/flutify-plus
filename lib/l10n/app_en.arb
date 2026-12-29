@@ -1652,5 +1652,14 @@
   "eqPresetClassical": "Classical",
   "eqPresetCustom": "Custom",
   "settingsVisualizer": "Live Audio Visualizer",
-  "settingsVisualizerSubtitle": "Show a smooth spectrum visualizer on the player artwork"
+  "settingsVisualizerSubtitle": "Show a smooth spectrum visualizer on the player artwork",
+  "downloadsPlayPlayDisabledTitle": "Play cache is paused",
+  "downloadsPlayPlayDisabledBody": "Enable Desktop API (PlayPlay v5) to cache played songs automatically and download tracks for offline playback.",
+  "downloadsEnablePlayPlay": "Enable PlayPlay v5",
+  "downloadsPlayPlayNeedsAuthTitle": "Desktop PlayPlay sign-in required",
+  "downloadsPlayPlayNeedsAuthBody": "Authorize Desktop PlayPlay to enable offline downloads and automatic play caching.",
+  "downloadsAuthorizePlayPlay": "Authorize now",
+  "downloadsPlayPlayErrorTitle": "Offline playback error",
+  "downloadsReauthorizePlayPlay": "Re-authorize",
+  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay authorized"
 }

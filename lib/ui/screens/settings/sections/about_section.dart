@@ -32,6 +32,7 @@ class AboutSection extends StatelessWidget {
       children: [
         SettingsTile(
           title: l10n.settingsVersion,
+          subtitle: AppInfo.releaseTag,
           trailing: Text(
             AppInfo.displayVersion,
             style: TextStyle(color: muted),

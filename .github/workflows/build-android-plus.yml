@@ -15,7 +15,6 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.44.0'
-  BUILD_NAME: '1.0.0-plus'
 
 jobs:
   android-arm64:
@@ -82,7 +81,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart test/telegram_sender_test.dart test/phase3_and_fixes_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart test/telegram_sender_test.dart test/phase3_and_fixes_test.dart test/playplay_offline_diagnostics_test.dart
 
       - name: Configure release signing key
         env:
@@ -128,13 +127,13 @@ jobs:
         run: |
           flutter build apk --release \
             --target-platform android-arm64 \
-            --build-name="$BUILD_NAME" \
+            --build-name="1.0.${{ github.run_number }}-plus" \
             --build-number="${{ github.run_number }}" \
             --dart-define=FLUTIFY_RELEASE_TAG="v1.0.${{ github.run_number }}-plus-pre"
           cp build/app/outputs/flutter-apk/app-release.apk FlutifyPlus-android-arm64-v8a.apk
 
           flutter build apk --release \
-            --build-name="$BUILD_NAME" \
+            --build-name="1.0.${{ github.run_number }}-plus" \
             --build-number="${{ github.run_number }}" \
             --dart-define=FLUTIFY_RELEASE_TAG="v1.0.${{ github.run_number }}-plus-pre"
           cp build/app/outputs/flutter-apk/app-release.apk FlutifyPlus-android-universal.apk

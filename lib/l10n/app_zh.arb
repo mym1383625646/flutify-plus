@@ -2766,5 +2766,14 @@
   "eqPresetClassical": "古典",
   "eqPresetCustom": "自定义",
   "settingsVisualizer": "实时音频可视化",
-  "settingsVisualizerSubtitle": "在播放页封面底部显示频谱律动效果"
+  "settingsVisualizerSubtitle": "在播放页封面底部显示频谱律动效果",
+  "downloadsPlayPlayDisabledTitle": "播放缓存已暂停",
+  "downloadsPlayPlayDisabledBody": "开启 Desktop API（PlayPlay v5）后，播放过的歌曲会自动缓存并支持离线下载。",
+  "downloadsEnablePlayPlay": "开启 PlayPlay v5",
+  "downloadsPlayPlayNeedsAuthTitle": "需要授权 Desktop PlayPlay",
+  "downloadsPlayPlayNeedsAuthBody": "完成 Desktop PlayPlay 授权后即可使用离线下载与自动播放缓存。",
+  "downloadsAuthorizePlayPlay": "立即授权",
+  "downloadsPlayPlayErrorTitle": "离线播放错误",
+  "downloadsReauthorizePlayPlay": "重新授权",
+  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay 授权成功"
 }
