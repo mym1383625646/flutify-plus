@@ -1661,5 +1661,22 @@
   "downloadsAuthorizePlayPlay": "今すぐ認証",
   "downloadsPlayPlayErrorTitle": "オフライン再生エラー",
   "downloadsReauthorizePlayPlay": "再認証",
-  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay を認証しました"
+  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay を認証しました",
+  "onboardingPlayPlayTitle": "オフライン再生と PlayPlay v5",
+  "onboardingPlayPlayBody": "Flutify+ は初期設定で Widevine（オンライン専用）を使用します。Desktop API（PlayPlay v5）を有効にすると、Rust によるローカル復号で自動キャッシュと永久オフラインダウンロードが使えるようになります。",
+  "onboardingPlayPlayPointCacheTitle": "自動再生キャッシュ",
+  "onboardingPlayPlayPointCacheBody": "PlayPlay v5 で再生した曲はローカルに保存され、オフラインでも再生できます。",
+  "onboardingPlayPlayPointDownloadTitle": "永久オフラインダウンロード",
+  "onboardingPlayPlayPointDownloadBody": "ライブラリ → ダウンロードとキャッシュにお気に入りの曲やプレイリストを保存できます（自動削除されません）。",
+  "onboardingPlayPlayPointRiskTitle": "安全なフォールバックと注意点",
+  "onboardingPlayPlayPointRiskBody": "PlayPlay v5 は非公式デスクトッププロトコルを使用します（アカウントリスクあり）。オフ時や失敗時は安全に Widevine に戻ります。",
+  "onboardingPlayPlayToggleTitle": "Desktop API（PlayPlay v5）を有効化",
+  "onboardingPlayPlayToggleSubtitle": "オフラインキャッシュとダウンロードのためローカル復号を有効にします（簡単な認証が必要）",
+  "onboardingPlusTipsHeader": "Flutify+ のその他の機能",
+  "onboardingPlusTipShuffleTitle": "スマートシャッフルとプレイリスト機能",
+  "onboardingPlusTipShuffleBody": "シャッフルボタンのタップ／長押しでスマートシャッフルに切替可能。重複削除・統合・おすすめ機能も利用できます。",
+  "onboardingPlusTipLibraryTitle": "ダウンロードと再生統計",
+  "onboardingPlusTipLibraryBody": "オフライン曲・再生キャッシュ・端末内のみの再生統計をライブラリで管理できます。",
+  "onboardingPlusTipShareTitle": "歌詞カードと Telegram 送信",
+  "onboardingPlusTipShareBody": "共有できる歌詞カードの作成や、Telegram への曲送信に対応しています（設定 → ネットワークで ID を登録）。"
 }

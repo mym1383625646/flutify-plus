@@ -7,20 +7,29 @@ import 'package:provider/provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/app_preferences.dart';
 import '../../../models/appearance.dart';
+import '../../../models/equalizer_settings.dart';
 import '../../../providers/appearance_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/connect_provider.dart';
+import '../../../providers/downloads_provider.dart';
 import '../../../providers/playback_provider.dart';
 import '../../../providers/preferences_provider.dart';
+import '../../../services/auth/playplay_desktop_auth_service.dart';
 import '../../../services/connect/connect_service.dart';
 import '../../../services/lyric_bridge/lyric_metadata_controls.dart';
+import '../../../services/protocol/playplay_track_audio_source.dart';
 import '../../../services/taskbar_lyrics/taskbar_lyrics_controls.dart';
+import '../../../theme/flutify_tokens.dart';
+import '../../../theme/md3e_shapes.dart';
 import '../../shell/desktop/desktop_integration.dart';
 import '../../shell/desktop/desktop_window.dart';
 import '../../shell/desktop/window_frame.dart';
 import '../../shell/shell_breakpoints.dart';
 import '../../widgets/ambient_glow.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/toast/app_toast.dart';
+import '../auth/playplay_auth_screen.dart';
+import '../player/equalizer_sheet.dart';
 import '../settings/sections/connect_section.dart';
 import '../settings/sections/playback_section.dart';
 import '../settings/widgets/accent_picker.dart';
@@ -138,6 +147,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ],
       ),
       _OnboardingStep(
+        key: 'playplay',
+        icon: Icons.offline_bolt_rounded,
+        title: l10n.onboardingPlayPlayTitle,
+        body: l10n.onboardingPlayPlayBody,
+        headerCard: const _PlayPlayExplainCard(),
+        tiles: const [
+          _PlayPlayToggleTile(),
+          _PlayPlayOnboardingStatusTile(),
+          _DownloadWifiOnlyTile(),
+        ],
+      ),
+      _OnboardingStep(
         key: 'connect',
         icon: Icons.devices_rounded,
         title: l10n.onboardingConnectTitle,
@@ -154,6 +175,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         title: l10n.onboardingPlaybackTitle,
         body: l10n.onboardingPlaybackBody,
         tiles: [
+          const _EqualizerOnboardingTile(),
+          const _VisualizerOnboardingTile(),
+          if (OnboardingScreen._isAndroid) const _StopOnCloseOnboardingTile(),
           const DefaultRepeatTile(),
           const _AutoplayTile(),
           const _NormalizeTile(),
@@ -192,6 +216,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         icon: Icons.check_circle_rounded,
         title: l10n.onboardingDoneTitle,
         body: l10n.onboardingDoneBody,
+        headerCard: const _PlusQuickTipsCard(),
         tiles: const [],
       ),
     ];
@@ -340,6 +365,7 @@ class _OnboardingStep {
   final IconData icon;
   final String title;
   final String body;
+  final Widget? headerCard;
   final List<Widget> tiles;
 
   const _OnboardingStep({
@@ -347,6 +373,7 @@ class _OnboardingStep {
     required this.icon,
     required this.title,
     required this.body,
+    this.headerCard,
     required this.tiles,
   });
 }
@@ -405,6 +432,10 @@ class _StepPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
+              if (step.headerCard != null) ...[
+                step.headerCard!,
+                if (step.tiles.isNotEmpty) const SizedBox(height: 16),
+              ],
               if (step.tiles.isNotEmpty)
                 SettingsSection(title: '', children: step.tiles),
             ],
@@ -545,6 +576,298 @@ class _DynamicAccentTile extends StatelessWidget {
       value: value,
       onChanged: (v) =>
           provider.update(provider.settings.copyWith(dynamicAccent: v)),
+    );
+  }
+}
+
+// ── PlayPlay v5 & Offline ────────────────────────────────────────────────
+
+T? _readOrNull<T>(BuildContext context) {
+  try {
+    return context.read<T?>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
+class _OnboardingInfoCard extends StatelessWidget {
+  final String? header;
+  final List<(IconData, String, String, Color?)> items;
+
+  const _OnboardingInfoCard({this.header, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tokens.hyperMaterial
+            ? scheme.onSurface.withValues(alpha: isDark ? 0.075 : 0.05)
+            : scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: tokens.radius(MD3EShapes.radiusLarge),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.24 : 0.34),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null && header!.isNotEmpty) ...[
+            Text(
+              header!,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: (items[i].$4 ?? tokens.accent).withValues(
+                      alpha: 0.14,
+                    ),
+                    borderRadius: tokens.radius(10),
+                  ),
+                  child: Icon(
+                    items[i].$1,
+                    size: 18,
+                    color: items[i].$4 ?? tokens.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        items[i].$2,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        items[i].$3,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlayPlayExplainCard extends StatelessWidget {
+  const _PlayPlayExplainCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return _OnboardingInfoCard(
+      items: [
+        (
+          Icons.cached_rounded,
+          l10n.onboardingPlayPlayPointCacheTitle,
+          l10n.onboardingPlayPlayPointCacheBody,
+          null,
+        ),
+        (
+          Icons.download_for_offline_rounded,
+          l10n.onboardingPlayPlayPointDownloadTitle,
+          l10n.onboardingPlayPlayPointDownloadBody,
+          null,
+        ),
+        (
+          Icons.shield_outlined,
+          l10n.onboardingPlayPlayPointRiskTitle,
+          l10n.onboardingPlayPlayPointRiskBody,
+          scheme.error,
+        ),
+      ],
+    );
+  }
+}
+
+class _PlayPlayToggleTile extends StatelessWidget {
+  const _PlayPlayToggleTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final provider = context.read<PreferencesProvider>();
+    final enabled = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.useDesktopPlayPlayApi,
+    );
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    return SettingsSwitchTile(
+      title: l10n.onboardingPlayPlayToggleTitle,
+      subtitle: l10n.onboardingPlayPlayToggleSubtitle,
+      value: enabled,
+      onChanged: (v) async {
+        if (!v) {
+          provider.update(provider.prefs.copyWith(useDesktopPlayPlayApi: false));
+          return;
+        }
+        final confirmed = await DesktopApiRiskDialog.show(context, isZh: isZh);
+        if (confirmed != true || !context.mounted) return;
+        provider.update(provider.prefs.copyWith(useDesktopPlayPlayApi: true));
+        final auth = _readOrNull<PlayPlayDesktopAuthService>(context);
+        if (auth != null && !auth.hasDesktopCredentials) {
+          final ok = await PlayPlayAuthScreen.open(context);
+          if (!context.mounted) return;
+          final err = auth.lastAuthError;
+          AppToast.show(
+            context,
+            ok
+                ? l10n.downloadsPlayPlayAuthorizedToast
+                : (err != null && err.isNotEmpty
+                      ? err
+                      : l10n.downloadsPlayPlayNeedsAuthTitle),
+            icon: ok ? Icons.verified_rounded : Icons.warning_amber_rounded,
+            tone: ok ? ToastTone.success : ToastTone.warning,
+          );
+        }
+      },
+    );
+  }
+}
+
+class _PlayPlayOnboardingStatusTile extends StatelessWidget {
+  const _PlayPlayOnboardingStatusTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.useDesktopPlayPlayApi,
+    );
+    final auth = _readOrNull<PlayPlayDesktopAuthService>(context);
+    if (!enabled || auth == null) return const SizedBox.shrink();
+    final loader = _readOrNull<PlaybackProvider>(context)?.audioLoader;
+    final source = loader is PlayPlayTrackAudioSource ? loader : null;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    return PlayPlayStatusTile(auth: auth, source: source, isZh: isZh);
+  }
+}
+
+class _DownloadWifiOnlyTile extends StatelessWidget {
+  const _DownloadWifiOnlyTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final provider = context.read<PreferencesProvider>();
+    final value = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.downloadOnWifiOnly,
+    );
+    return SettingsSwitchTile(
+      title: l10n.settingsDownloadWifiOnly,
+      subtitle: l10n.settingsDownloadWifiOnlySubtitle,
+      value: value,
+      onChanged: (v) {
+        provider.update(provider.prefs.copyWith(downloadOnWifiOnly: v));
+        _readOrNull<DownloadsProvider>(context)?.setDownloadOnWifiOnly(v);
+      },
+    );
+  }
+}
+
+class _EqualizerOnboardingTile extends StatelessWidget {
+  const _EqualizerOnboardingTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final eq = context.select<PreferencesProvider, EqualizerSettings>(
+      (p) => p.prefs.equalizer,
+    );
+    return SettingsTile(
+      title: l10n.eqTitle,
+      subtitle: eq.enabled
+          ? l10n.eqSubtitleActive(equalizerPresetLabel(l10n, eq.preset))
+          : l10n.eqSubtitleOff,
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => EqualizerSheet.show(context),
+    );
+  }
+}
+
+class _VisualizerOnboardingTile extends StatelessWidget {
+  const _VisualizerOnboardingTile();
+
+  @override
+  Widget build(BuildContext context) => _PrefSwitch(
+    title: context.l10n.settingsVisualizer,
+    subtitle: context.l10n.settingsVisualizerSubtitle,
+    read: (p) => p.visualizerEnabled,
+    write: (p, v) => p.copyWith(visualizerEnabled: v),
+  );
+}
+
+class _StopOnCloseOnboardingTile extends StatelessWidget {
+  const _StopOnCloseOnboardingTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    return _PrefSwitch(
+      title: isZh ? '关闭应用时停止播放' : 'Stop playback when app is closed',
+      subtitle: isZh
+          ? '从最近任务划掉应用时停止播放并清除通知；按主屏幕键切到后台仍会继续播放。'
+          : 'Pause music and dismiss the notification when swiped away from Recents.',
+      read: (p) => p.stopPlaybackOnAppClose,
+      write: (p, v) => p.copyWith(stopPlaybackOnAppClose: v),
+    );
+  }
+}
+
+class _PlusQuickTipsCard extends StatelessWidget {
+  const _PlusQuickTipsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return _OnboardingInfoCard(
+      header: l10n.onboardingPlusTipsHeader,
+      items: [
+        (
+          Icons.auto_awesome_rounded,
+          l10n.onboardingPlusTipShuffleTitle,
+          l10n.onboardingPlusTipShuffleBody,
+          null,
+        ),
+        (
+          Icons.offline_pin_rounded,
+          l10n.onboardingPlusTipLibraryTitle,
+          l10n.onboardingPlusTipLibraryBody,
+          null,
+        ),
+        (
+          Icons.send_rounded,
+          l10n.onboardingPlusTipShareTitle,
+          l10n.onboardingPlusTipShareBody,
+          null,
+        ),
+      ],
     );
   }
 }

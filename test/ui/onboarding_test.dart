@@ -229,7 +229,7 @@ void main() {
     OnboardingScreen.debugPlatform = TargetPlatform.android;
     await pumpApp(tester, signedIn: true);
     await openGuide(tester);
-    expect(find.bySemanticsLabel('第 1 步，共 5 步'), findsOneWidget);
+    expect(find.bySemanticsLabel('第 1 步，共 6 步'), findsOneWidget);
 
     // Appearance: switching the material to soft glass takes effect on the spot
     await tapText(tester, '柔光玻璃（Beta）');
@@ -239,6 +239,10 @@ void main() {
       contains('"glassMaterial":"hyper"'),
     );
     expect(find.byType(OnboardingScreen), findsOneWidget);
+
+    // PlayPlay v5 step
+    await next(tester);
+    expect(find.text('离线播放与 PlayPlay v5'), findsOneWidget);
 
     // Connect: on by default; turning it off updates the status row
     await next(tester);
@@ -298,6 +302,7 @@ void main() {
         .read<AppearanceProvider>();
     expect(appearance.settings.accent, AccentPreset.violet.color);
 
+    await next(tester);
     await next(tester);
     await next(tester);
     await next(tester);
@@ -386,7 +391,7 @@ void main() {
     await openGuide(tester);
     expect(find.byKey(const ValueKey('onboarding-back')), findsNothing);
     await next(tester);
-    expect(find.text('Spotify 畅联功能'), findsOneWidget);
+    expect(find.text('离线播放与 PlayPlay v5'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('onboarding-back')));
     await settle(tester, 6);
     expect(find.text('选个顺眼的外观'), findsOneWidget);
@@ -396,7 +401,8 @@ void main() {
     OnboardingScreen.debugPlatform = TargetPlatform.linux;
     await pumpApp(tester, signedIn: true);
     await openGuide(tester);
-    expect(find.bySemanticsLabel('第 1 步，共 6 步'), findsOneWidget);
+    expect(find.bySemanticsLabel('第 1 步，共 7 步'), findsOneWidget);
+    await next(tester);
     await next(tester);
     await next(tester);
     expect(find.text('右滑下个播放'), findsNothing);
@@ -419,7 +425,7 @@ void main() {
     );
     await openGuide(tester);
     expect(find.byType(OnboardingScreen), findsOneWidget);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 5; i++) {
       await next(tester);
       expect(tester.takeException(), isNull);
     }
@@ -439,6 +445,7 @@ void main() {
 
     await tapText(tester, '入门引导');
     expect(find.byType(OnboardingScreen), findsOneWidget);
+    await next(tester);
     await next(tester);
     expect(find.text('登录后，本机就会出现在其他设备的设备列表里'), findsOneWidget);
   });

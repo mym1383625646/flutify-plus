@@ -1945,5 +1945,22 @@
   "downloadsAuthorizePlayPlay": "立即授權",
   "downloadsPlayPlayErrorTitle": "離線播放錯誤",
   "downloadsReauthorizePlayPlay": "重新授權",
-  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay 授權成功"
+  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay 授權成功",
+  "onboardingPlayPlayTitle": "離線播放與 PlayPlay v5",
+  "onboardingPlayPlayBody": "Flutify+ 預設使用 Widevine 線上串流播放。開啟 Desktop API（PlayPlay v5）後，將透過本機 Rust 解密自動快取播放過的歌曲，並支援永久離線下載。",
+  "onboardingPlayPlayPointCacheTitle": "自動播放快取",
+  "onboardingPlayPlayPointCacheBody": "使用 PlayPlay v5 播放過的歌曲會自動儲存在本機，離線時也能直接重聽。",
+  "onboardingPlayPlayPointDownloadTitle": "永久離線下載",
+  "onboardingPlayPlayPointDownloadBody": "在音樂庫 → 下載與快取中儲存單曲或整個播放清單，不會被快取上限自動清除。",
+  "onboardingPlayPlayPointRiskTitle": "安全回退與風險提示",
+  "onboardingPlayPlayPointRiskBody": "PlayPlay v5 呼叫非官方桌面端協定，存在帳號風險。關閉或無法使用時會安全回退到 Widevine。",
+  "onboardingPlayPlayToggleTitle": "啟用 Desktop API（PlayPlay v5）",
+  "onboardingPlayPlayToggleSubtitle": "開啟本機解密以支援離線快取與下載（需一鍵授權）",
+  "onboardingPlusTipsHeader": "Flutify+ 還包含這些功能",
+  "onboardingPlusTipShuffleTitle": "智慧隨機與清單工具",
+  "onboardingPlusTipShuffleBody": "輕點或長按播放清單隨機按鈕即可切換智慧隨機，另支援去重、合併與推薦歌曲。",
+  "onboardingPlusTipLibraryTitle": "離線下載與聽歌統計",
+  "onboardingPlusTipLibraryBody": "在音樂庫中管理離線歌曲、播放快取以及僅儲存在本機的聽歌統計。",
+  "onboardingPlusTipShareTitle": "歌詞卡片與傳送到 Telegram",
+  "onboardingPlusTipShareBody": "產生可分享的歌詞卡片，或將歌曲傳送到 Telegram（在設定 → 網路中設定 ID）。"
 }

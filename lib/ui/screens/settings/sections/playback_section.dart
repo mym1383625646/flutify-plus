@@ -144,7 +144,7 @@ class PlaybackSection extends StatelessWidget {
           },
         ),
         if (useDesktopPlayPlayApi && playPlayAuth != null)
-          _PlayPlayStatusTile(
+          PlayPlayStatusTile(
             auth: playPlayAuth,
             source: playPlaySource,
             isZh: isZh,
@@ -480,22 +480,23 @@ class _DesktopApiRiskDialogState extends State<DesktopApiRiskDialog> {
 
 /// Shows live PlayPlay authorization status and provides 1-tap OAuth2 PKCE +
 /// DPoP authorization reusing existing WebView cookies.
-class _PlayPlayStatusTile extends StatefulWidget {
+class PlayPlayStatusTile extends StatefulWidget {
   final PlayPlayDesktopAuthService auth;
   final PlayPlayTrackAudioSource? source;
   final bool isZh;
 
-  const _PlayPlayStatusTile({
+  const PlayPlayStatusTile({
+    super.key,
     required this.auth,
     required this.source,
     required this.isZh,
   });
 
   @override
-  State<_PlayPlayStatusTile> createState() => _PlayPlayStatusTileState();
+  State<PlayPlayStatusTile> createState() => _PlayPlayStatusTileState();
 }
 
-class _PlayPlayStatusTileState extends State<_PlayPlayStatusTile> {
+class _PlayPlayStatusTileState extends State<PlayPlayStatusTile> {
   Future<void> _openAuth(BuildContext context, {bool force = false}) async {
     final ok = await PlayPlayAuthScreen.open(context, force: force);
     if (!context.mounted) return;

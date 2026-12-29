@@ -1661,5 +1661,22 @@
   "downloadsAuthorizePlayPlay": "Authorize now",
   "downloadsPlayPlayErrorTitle": "Offline playback error",
   "downloadsReauthorizePlayPlay": "Re-authorize",
-  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay authorized"
+  "downloadsPlayPlayAuthorizedToast": "Desktop PlayPlay authorized",
+  "onboardingPlayPlayTitle": "Offline Play & PlayPlay v5",
+  "onboardingPlayPlayBody": "By default, Flutify+ streams with Widevine (online only). Turning on Desktop API (PlayPlay v5) uses native Rust decryption to cache songs automatically and unlock permanent offline downloads.",
+  "onboardingPlayPlayPointCacheTitle": "Automatic Play Cache",
+  "onboardingPlayPlayPointCacheBody": "Songs played with PlayPlay v5 are saved locally so you can replay them offline anytime.",
+  "onboardingPlayPlayPointDownloadTitle": "Permanent Offline Downloads",
+  "onboardingPlayPlayPointDownloadBody": "Save favorite tracks or full playlists in Library → Downloads & Cache without LRU eviction.",
+  "onboardingPlayPlayPointRiskTitle": "Safe Fallback & Risk Note",
+  "onboardingPlayPlayPointRiskBody": "PlayPlay v5 uses Spotify's unofficial desktop protocol (account risk). If off or unavailable, playback safely falls back to Widevine.",
+  "onboardingPlayPlayToggleTitle": "Use Desktop API (PlayPlay v5)",
+  "onboardingPlayPlayToggleSubtitle": "Enable native decryption for offline caching & downloads (requires quick authorization)",
+  "onboardingPlusTipsHeader": "Also included in Flutify+",
+  "onboardingPlusTipShuffleTitle": "Smart Shuffle & Playlist Tools",
+  "onboardingPlusTipShuffleBody": "Tap or long-press Shuffle on any playlist for Smart Shuffle, plus Dedupe, Merge & Recommendations.",
+  "onboardingPlusTipLibraryTitle": "Downloads & Listening Stats",
+  "onboardingPlusTipLibraryBody": "Manage offline tracks, Play Cache, and private on-device Listening Stats inside Library.",
+  "onboardingPlusTipShareTitle": "Lyric Cards & Send to Telegram",
+  "onboardingPlusTipShareBody": "Create shareable Lyric Cards or send tracks to Telegram (configure your ID in Settings → Network)."
 }
