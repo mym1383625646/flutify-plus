@@ -115,6 +115,7 @@ class QueueList extends StatelessWidget {
           SliverReorderableList(
             itemCount: userQueue.length,
             onReorderItem: playback.reorderUserQueue,
+            proxyDecorator: _dragProxyDecorator,
             itemBuilder: (context, i) {
               final entry = userQueue[i];
               return _DismissibleRow(
@@ -137,10 +138,14 @@ class QueueList extends StatelessWidget {
                 ? l10n.queueNextUp
                 : l10n.queueNextFrom(ctx.name),
             padding: horizontalPadding,
+            action: playback.isSmartShuffle
+                ? _SmartShuffleBadge(loading: playback.isLoadingSmartShuffle)
+                : null,
           ),
           SliverReorderableList(
             itemCount: upNext.length,
             onReorderItem: playback.reorderUpNext,
+            proxyDecorator: _dragProxyDecorator,
             itemBuilder: (context, i) {
               final entry = upNext[i];
               final isSmart = playback.isSmartRecommended(entry.track.id);
@@ -218,6 +223,82 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+class _SmartShuffleBadge extends StatelessWidget {
+  final bool loading;
+
+  const _SmartShuffleBadge({required this.loading});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    return Container(
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (loading)
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.8,
+                color: scheme.onPrimaryContainer,
+              ),
+            )
+          else
+            Icon(
+              Icons.auto_awesome,
+              size: 13,
+              color: scheme.onPrimaryContainer,
+            ),
+          const SizedBox(width: 5),
+          Text(
+            loading
+                ? l10n.queueSmartShuffleLoading
+                : l10n.queueSmartShuffleActive,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.onPrimaryContainer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _dragProxyDecorator(
+  Widget child,
+  int index,
+  Animation<double> animation,
+) => AnimatedBuilder(
+  animation: animation,
+  builder: (context, _) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = Curves.easeInOut.transform(animation.value);
+    return Material(
+      elevation: 2 + 6 * t,
+      color: scheme.surfaceContainerHighest.withValues(alpha: 0.96),
+      shadowColor: Colors.black54,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: scheme.primary.withValues(alpha: 0.35 * t),
+          width: 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  },
+);
+
 /// A queue row that can be swiped left to delete and dragged to reorder.
 class _DismissibleRow extends StatelessWidget {
   final int index;
@@ -269,9 +350,15 @@ class _DismissibleRow extends StatelessWidget {
             index: index,
             child: const MouseRegion(
               cursor: SystemMouseCursors.grab,
-              child: Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.drag_handle_rounded, color: Colors.grey),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: ColoredBox(
+                  color: Colors.transparent,
+                  child: Center(
+                    child: Icon(Icons.drag_handle_rounded, color: Colors.grey),
+                  ),
+                ),
               ),
             ),
           ),

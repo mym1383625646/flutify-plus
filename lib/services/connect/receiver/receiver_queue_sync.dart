@@ -90,6 +90,7 @@ class ReceiverQueueSync {
   void sync() {
     final player = _player;
     if (_disposed || player == null || !isActive()) return;
+    if (playback.hasLocalQueueOverride) return;
     final current = playback.currentTrack;
     // The cluster must be about exactly the track this device is playing: the
     // queue from a stale snapshot arriving late during a track change can't be

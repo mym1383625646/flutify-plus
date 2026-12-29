@@ -217,36 +217,22 @@ class _CollectionActionRowState extends State<CollectionActionRow> {
             ],
           );
         }
-        // Narrow (phone portrait): the collapsed tools (search icon + sort
-        // button) share a row with the custom buttons, shuffle, and play
-        // button, placed in the gap between the buttons and vertically
-        // centered with the play button
-        if (trailing == null || !widget.trailingExpanded) {
+        // Narrow (phone portrait): keep primary actions + shuffle + play on
+        // row 1 and give Search/Sort (trailing) its own dedicated row 2 so
+        // buttons never collide or overlap on compact screens.
+        if (trailing == null) {
           return Row(
             children: [
               ...leading,
-              if (trailing != null)
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: trailing,
-                  ),
-                )
-              else
-                const Spacer(),
-              const SizedBox(width: 8),
+              const Spacer(),
               shuffle,
               const SizedBox(width: 8),
               play,
             ],
           );
         }
-        // Tools expanded (typing an in-playlist search): the input takes its
-        // own full-width row. Squeezed into the button row it would get only
-        // a few dozen pixels (not even room for the prefix / suffix icons)
-        // and be impossible to tap into
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [

@@ -30,6 +30,7 @@ import '../../widgets/flutify_dialog.dart';
 import '../../widgets/menu/desktop_menu.dart';
 import '../../widgets/menu/mobile_menu.dart';
 import '../../widgets/share/share_button.dart';
+import '../../widgets/share/share_sheet.dart';
 import '../../widgets/sliver_clip.dart';
 import '../../widgets/toast/app_toast.dart';
 import '../../widgets/track_swipe_actions.dart';
@@ -555,7 +556,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           }
                         },
                       ),
-                    if (!isLikedSongs && tracks.isNotEmpty)
+                    if (columns != null && !isLikedSongs && tracks.isNotEmpty)
                       IconButton(
                         icon: Icon(
                           _selecting
@@ -584,9 +585,12 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           });
                         },
                       ),
-                    if (!isBackupLikedSongs)
+                    if (columns != null && !isBackupLikedSongs)
                       ShareButton(target: ShareTarget.playlist(playlist)),
-                    if (!isLikedSongs && !isBackupLikedSongs && (isOwn || tracks.isNotEmpty))
+                    if (!isLikedSongs &&
+                        (isOwn ||
+                            tracks.isNotEmpty ||
+                            (columns == null && !isBackupLikedSongs)))
                       FlutifyPopupMenuButton<String>(
                         icon: const Icon(Icons.more_horiz_rounded, size: 28),
                         tooltip: l10n.commonMoreOptions,
@@ -595,6 +599,24 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           if (value == 'delete') {
                             library.deletePlaylist(playlist.id);
                             Navigator.pop(context);
+                          } else if (value == 'share') {
+                            unawaited(
+                              ShareSheet.show(
+                                context,
+                                ShareTarget.playlist(playlist),
+                              ),
+                            );
+                          } else if (value == 'multi_select') {
+                            setState(() {
+                              _selecting = !_selecting;
+                              if (_selecting && _selectedTrackIds.isEmpty) {
+                                _selectedTrackIds.addAll(
+                                  visible
+                                      .map((t) => t.id)
+                                      .where((id) => id.isNotEmpty),
+                                );
+                              }
+                            });
                           } else if (value == 'remove_duplicates') {
                             unawaited(
                               _handleRemoveDuplicates(playlist, tracks),
@@ -644,8 +666,29 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                   .autoDownloadPlaylistIds
                                   .contains(playlist.id) ??
                               false;
+                          final multiLabel = _selecting
+                              ? l10n.backupExitMultiSelect
+                              : (isExternalBackupLikedSongs
+                                    ? l10n.backupPickTracksImport
+                                    : l10n.backupPickTracks);
                           return [
-                            if (tracks.isNotEmpty)
+                            if (!isDesktop && tracks.isNotEmpty)
+                              MobileMenu.item(
+                                'multi_select',
+                                _selecting
+                                    ? Icons.check_box_rounded
+                                    : Icons.playlist_add_check_rounded,
+                                multiLabel,
+                              ),
+                            if (!isDesktop &&
+                                !isBackupLikedSongs &&
+                                ShareTarget.playlist(playlist).isShareable)
+                              MobileMenu.item(
+                                'share',
+                                Icons.ios_share_rounded,
+                                l10n.commonShare,
+                              ),
+                            if (!isBackupLikedSongs && tracks.isNotEmpty)
                               isDesktop
                                   ? PopupMenuItem(
                                       value: 'auto_download',
@@ -662,7 +705,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                           : Icons.wifi_rounded,
                                       l10n.playlistAutoDownloadWifi,
                                     ),
-                            if (canEdit && tracks.length > 1)
+                            if (!isBackupLikedSongs &&
+                                canEdit &&
+                                tracks.length > 1)
                               isDesktop
                                   ? PopupMenuItem(
                                       value: 'remove_duplicates',
@@ -673,7 +718,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                       Icons.filter_none_rounded,
                                       l10n.playlistRemoveDuplicates,
                                     ),
-                            if (tracks.isNotEmpty)
+                            if (!isBackupLikedSongs && tracks.isNotEmpty)
                               isDesktop
                                   ? PopupMenuItem(
                                       value: 'merge',

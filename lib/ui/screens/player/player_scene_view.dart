@@ -24,6 +24,7 @@ import 'player_scene_chrome.dart';
 import 'queue_list.dart';
 import 'super_screen_page.dart';
 import 'widgets/canvas_artwork.dart';
+import 'widgets/live_audio_visualizer.dart';
 import 'widgets/swipeable_artwork.dart';
 
 export 'player_scene_chrome.dart' show PlayerView;
@@ -482,6 +483,13 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
                                     borderRadius: BorderRadius.zero,
                                   ),
                           ),
+                          if (isEnlarged && !remote && progress == 0)
+                            const Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: LiveAudioVisualizer(),
+                            ),
                           if (isEnlarged)
                             Positioned(
                               right: 12,

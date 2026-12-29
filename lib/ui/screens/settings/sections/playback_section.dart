@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../l10n/l10n.dart';
 import '../../../../models/app_preferences.dart';
+import '../../../../models/equalizer_settings.dart';
 import '../../../../models/playback_state.dart' show SpotifyRepeatMode;
 import '../../../../providers/downloads_provider.dart';
 import '../../../../providers/playback_provider.dart';
@@ -17,6 +18,7 @@ import '../../../widgets/app_modal.dart';
 import '../../../widgets/flutify_dialog.dart';
 import '../../../widgets/toast/app_toast.dart';
 import '../../auth/playplay_auth_screen.dart';
+import '../../player/equalizer_sheet.dart';
 import '../widgets/settings_menu_field.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_slider_tile.dart';
@@ -55,6 +57,12 @@ class PlaybackSection extends StatelessWidget {
     );
     final downloadWifiOnly = context.select<PreferencesProvider, bool>(
       (p) => p.prefs.downloadOnWifiOnly,
+    );
+    final eqSettings = context.select<PreferencesProvider, EqualizerSettings>(
+      (p) => p.prefs.equalizer,
+    );
+    final visualizerEnabled = context.select<PreferencesProvider, bool>(
+      (p) => p.prefs.visualizerEnabled,
     );
     final playPlayAuth = context.read<PlayPlayDesktopAuthService?>();
     final audioLoader = playback.audioLoader;
@@ -173,6 +181,22 @@ class PlaybackSection extends StatelessWidget {
             );
             context.read<DownloadsProvider?>()?.setDownloadOnWifiOnly(v);
           },
+        ),
+        SettingsTile(
+          title: l10n.eqTitle,
+          subtitle: eqSettings.enabled
+              ? l10n.eqSubtitleActive(equalizerPresetLabel(l10n, eqSettings.preset))
+              : l10n.eqSubtitleOff,
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => EqualizerSheet.show(context),
+        ),
+        SettingsSwitchTile(
+          title: l10n.settingsVisualizer,
+          subtitle: l10n.settingsVisualizerSubtitle,
+          value: visualizerEnabled,
+          onChanged: (v) => preferences.update(
+            preferences.prefs.copyWith(visualizerEnabled: v),
+          ),
         ),
         SettingsTile(
           title: l10n.settingsSmartShuffleInterval,

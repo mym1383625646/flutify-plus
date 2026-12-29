@@ -75,6 +75,10 @@ abstract interface class ReceiverPlaybackPort implements Listenable {
   /// (the local tail isn't kept).
   void replaceReceiverUpcoming(List<SpotifyTrack> currentAndNext);
 
+  /// Whether the user manually edited the upcoming queue or enabled Smart
+  /// Shuffle locally (Connect cluster sync must not overwrite those edits).
+  bool get hasLocalQueueOverride;
+
   /// This device stops playing as a Connect player (transferred away remotely /
   /// state cleared).
   void endReceiverSession();

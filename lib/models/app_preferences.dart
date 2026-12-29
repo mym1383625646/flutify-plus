@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'equalizer_settings.dart';
 import 'lyrics_particles.dart';
 import 'lyrics_source.dart';
 import 'playback_state.dart' show SpotifyRepeatMode;
@@ -287,6 +288,12 @@ class AppPreferences {
   /// shared Flutify+ Telegram bot (never stores a bot token on device).
   final String telegramTarget;
 
+  /// 5-band Equalizer & Bass Boost settings.
+  final EqualizerSettings equalizer;
+
+  /// Whether the live audio visualizer overlay is shown on the player artwork.
+  final bool visualizerEnabled;
+
   const AppPreferences({
     this.language = AppLanguage.en,
     this.lyricsScale = 1.0,
@@ -352,6 +359,8 @@ class AppPreferences {
     this.downloadOnWifiOnly = false,
     this.autoDownloadPlaylistIds = const [],
     this.telegramTarget = '',
+    this.equalizer = EqualizerSettings.defaults,
+    this.visualizerEnabled = true,
   });
 
   static const AppPreferences defaults = AppPreferences();
@@ -443,6 +452,8 @@ class AppPreferences {
     bool? downloadOnWifiOnly,
     List<String>? autoDownloadPlaylistIds,
     String? telegramTarget,
+    EqualizerSettings? equalizer,
+    bool? visualizerEnabled,
   }) {
     return AppPreferences(
       language: language ?? this.language,
@@ -550,6 +561,8 @@ class AppPreferences {
       telegramTarget: telegramTarget != null
           ? telegramTarget.trim()
           : this.telegramTarget,
+      equalizer: equalizer ?? this.equalizer,
+      visualizerEnabled: visualizerEnabled ?? this.visualizerEnabled,
     );
   }
 
@@ -619,6 +632,8 @@ class AppPreferences {
     'downloadOnWifiOnly': downloadOnWifiOnly,
     'autoDownloadPlaylistIds': autoDownloadPlaylistIds,
     'telegramTarget': telegramTarget,
+    'equalizer': equalizer.toJson(),
+    'visualizerEnabled': visualizerEnabled,
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
@@ -854,6 +869,8 @@ class AppPreferences {
       telegramTarget: json['telegramTarget'] is String
           ? (json['telegramTarget'] as String).trim()
           : d.telegramTarget,
+      equalizer: EqualizerSettings.fromJson(json['equalizer']),
+      visualizerEnabled: flag(json['visualizerEnabled'], d.visualizerEnabled),
     );
   }
 
@@ -958,7 +975,9 @@ class AppPreferences {
       other.offlineMode == offlineMode &&
       other.downloadOnWifiOnly == downloadOnWifiOnly &&
       listEquals(other.autoDownloadPlaylistIds, autoDownloadPlaylistIds) &&
-      other.telegramTarget == telegramTarget;
+      other.telegramTarget == telegramTarget &&
+      other.equalizer == equalizer &&
+      other.visualizerEnabled == visualizerEnabled;
 
   @override
   int get hashCode => Object.hashAll([
@@ -1028,5 +1047,7 @@ class AppPreferences {
     downloadOnWifiOnly,
     Object.hashAll(autoDownloadPlaylistIds),
     telegramTarget,
+    equalizer,
+    visualizerEnabled,
   ]);
 }

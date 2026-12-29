@@ -17,6 +17,7 @@ import '../providers/playback_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../providers/sleep_timer_provider.dart';
 import '../providers/spotify_provider.dart';
+import '../services/audio/audio_effects_service.dart';
 import '../services/audio/audio_engine.dart';
 import '../services/audio/audio_output_service.dart';
 import '../services/auth/playplay_desktop_auth_service.dart';
@@ -408,6 +409,15 @@ class FlutifyApp extends StatelessWidget {
 
   PreferencesProvider _createPreferences() {
     final preferences = PreferencesProvider(storageService.preferences);
+    var lastEq = preferences.prefs.equalizer;
+    unawaited(AudioEffectsService.instance.apply(lastEq));
+    preferences.addListener(() {
+      final nextEq = preferences.prefs.equalizer;
+      if (nextEq != lastEq) {
+        lastEq = nextEq;
+        unawaited(AudioEffectsService.instance.apply(nextEq));
+      }
+    });
     final bridge = widgetBridge;
     if (bridge != null) {
       unawaited(bridge.syncLanguage(preferences.prefs.language));

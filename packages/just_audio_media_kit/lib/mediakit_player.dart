@@ -391,6 +391,16 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   Future<void> setOutputDevice(AudioDevice device) =>
       _player.setAudioDevice(device);
 
+  /// Flutify patch: applies a libmpv audio filter chain (`af`), such as
+  /// equalizer and bass boost.
+  Future<void> setAudioFilter(String filter) async {
+    try {
+      await setProperty(_player, 'af', filter);
+    } catch (_) {
+      // Ignore on unsupported libmpv builds so playback continues unaffected.
+    }
+  }
+
   /// Flutify patch: devices libmpv can output to.
   List<AudioDevice> get outputDevices => _player.state.audioDevices;
 

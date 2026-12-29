@@ -369,6 +369,7 @@ class PlaybackProvider extends ChangeNotifier
   bool _isLoadingTrack = false;
   Duration _duration = Duration.zero;
   ShuffleMode _shuffleMode = ShuffleMode.off;
+  bool _localQueueEdited = false;
   bool _isLoadingSmartShuffle = false;
   int _smartShuffleInterval = 3;
   bool _offlineMode = false;
@@ -541,8 +542,13 @@ class PlaybackProvider extends ChangeNotifier
   /// so switching back to the original context later is not mistaken for a
   /// late stale push.
   @override
+  bool get hasLocalQueueOverride =>
+      _localQueueEdited || _shuffleMode == ShuffleMode.smart;
+
+  @override
   void endReceiverSession() {
     _leftContextUri = null;
+    _localQueueEdited = false;
     if (!_receiverAutoplay) return;
     _receiverAutoplay = false;
     notifyListeners();
@@ -1103,7 +1109,7 @@ class PlaybackProvider extends ChangeNotifier
     _playingFromQueue = fromQueue ?? (isRetry && _playingFromQueue);
     _receiverAutoplay = fromQueue == null && isRetry && _receiverAutoplay;
     _isStartingPlayback = !deferLoad;
-    if (deferLoad) _isPlaying = false;
+    _isPlaying = false;
     _retry.onStartTrack(isRetry: isRetry);
     _releaseCurrentAudio();
     _nextCycleOrder = null;
@@ -1269,9 +1275,9 @@ class PlaybackProvider extends ChangeNotifier
         onTrackMetadataCached?.call(track);
         _lastPositionEventAt = DateTime.now();
         _audioPlaybackInfo = audio.playbackInfo;
+        positionNotifier.value = startPosition ?? Duration.zero;
         _resumeAudio(track, generation);
         if (generation != _loadGeneration) return;
-        if (startPosition != null) positionNotifier.value = startPosition;
         _consecutiveSkips = 0;
         // This attempt succeeded: give the retry budget back so the user
         // still has full retries on the next track.
@@ -1658,6 +1664,7 @@ class PlaybackProvider extends ChangeNotifier
     _smartRecommendedIds.clear();
     _smartGeneration++;
     _isLoadingSmartShuffle = false;
+    _localQueueEdited = false;
     _contextTracks = tracks;
     _context = context ?? PlaybackContext.none;
     _rebuildOrder(index);
@@ -1755,6 +1762,7 @@ class PlaybackProvider extends ChangeNotifier
     _context = queue.context;
     _order = List.generate(_contextTracks.length, (i) => i);
     _orderPos = queue.index;
+    _localQueueEdited = false;
     if (switchingContext) {
       _applyDefaultRepeatMode();
     }
@@ -1850,7 +1858,8 @@ class PlaybackProvider extends ChangeNotifier
   /// not been sent yet is not cut off.
   @override
   void updateReceiverQueue(List<SpotifyTrack> currentAndNext) {
-    if (currentAndNext.isEmpty ||
+    if (hasLocalQueueOverride ||
+        currentAndNext.isEmpty ||
         currentAndNext.first.uri != _currentTrack?.uri) {
       return;
     }
@@ -1914,7 +1923,8 @@ class PlaybackProvider extends ChangeNotifier
   /// authoritative.
   @override
   void replaceReceiverUpcoming(List<SpotifyTrack> currentAndNext) {
-    if (currentAndNext.isEmpty ||
+    if (hasLocalQueueOverride ||
+        currentAndNext.isEmpty ||
         currentAndNext.first.uri != _currentTrack?.uri ||
         _receiverQueue != null) {
       return;
@@ -2181,13 +2191,21 @@ class PlaybackProvider extends ChangeNotifier
   }
 
   Future<void> toggleShuffle() async {
-    final canSmart =
-        smartShuffleSource != null && _contextTracks.isNotEmpty;
+    final canSmart = smartShuffleSource != null;
     final next = switch (_shuffleMode) {
       ShuffleMode.off => ShuffleMode.normal,
       ShuffleMode.normal => canSmart ? ShuffleMode.smart : ShuffleMode.off,
       ShuffleMode.smart => ShuffleMode.off,
     };
+    await setShuffleMode(next);
+  }
+
+  /// Sets shuffle mode directly (Off / Shuffle / Smart Shuffle).
+  Future<void> setShuffleMode(ShuffleMode next) async {
+    if (next == _shuffleMode) return;
+    if (next == ShuffleMode.smart && smartShuffleSource == null) {
+      next = ShuffleMode.normal;
+    }
     final sync = syncOptionsBeforeApply;
     if (sync != null) {
       final ok = await sync(shuffle: next != ShuffleMode.off);
@@ -2300,7 +2318,10 @@ class PlaybackProvider extends ChangeNotifier
         removed = true;
       }
     }
-    if (removed) _queueChanged();
+    if (removed) {
+      _localQueueEdited = true;
+      _queueChanged();
+    }
   }
 
   Future<void> _populateSmartShuffle() async {
@@ -2371,6 +2392,7 @@ class PlaybackProvider extends ChangeNotifier
         }
         _order = merged;
       }
+      _localQueueEdited = true;
       _nextCycleOrder = null;
       _prefetchNext();
     } catch (e) {
@@ -2388,8 +2410,10 @@ class PlaybackProvider extends ChangeNotifier
   @override
   void setShuffle(bool value) {
     if (!value && _shuffleMode != ShuffleMode.off) {
+      _localQueueEdited = false;
       _applyShuffleMode(ShuffleMode.off);
     } else if (value && _shuffleMode == ShuffleMode.off) {
+      _localQueueEdited = false;
       _applyShuffleMode(ShuffleMode.normal);
     }
   }
@@ -2659,6 +2683,7 @@ class PlaybackProvider extends ChangeNotifier
     final pos = _orderPos + 1 + index;
     if (index < 0 || pos >= _order.length) return;
     _order.removeAt(pos);
+    _localQueueEdited = true;
     _queueChanged();
   }
 
@@ -2670,6 +2695,7 @@ class PlaybackProvider extends ChangeNotifier
     if (oldIndex < 0 || oldIndex >= count) return;
     final item = _order.removeAt(base + oldIndex);
     _order.insert(base + newIndex.clamp(0, count - 1), item);
+    _localQueueEdited = true;
     _queueChanged();
   }
 

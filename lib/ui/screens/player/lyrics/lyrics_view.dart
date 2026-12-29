@@ -238,6 +238,8 @@ class _LyricsViewState extends State<LyricsView>
   final Set<int> _touches = {};
   bool _userScrolling = false;
   bool _pendingAnchor = false;
+  int _lastReportedMs = 0;
+  int _anchorRetryCount = 0;
   bool _gapReflowPending = false;
   bool _appActive = true;
   bool _tickerEnabled = true;
@@ -568,7 +570,10 @@ class _LyricsViewState extends State<LyricsView>
     _moveOffsets = {};
     _browseTimer?.cancel();
     _browsing = false;
-    _pendingAnchor = false;
+    _renderedFocus = null;
+    _renderedGapRowId = null;
+    _pendingAnchor = true;
+    _anchorRetryCount = 0;
     _gapReflowPending = false;
     _bgReflowPending = false;
     _translationReveal.stop();
@@ -643,7 +648,11 @@ class _LyricsViewState extends State<LyricsView>
     _recomputeLineTriggers();
     _anchorMs = _reportedRawMs;
     _timerFloorMs = _anchorMs;
+    _lastReportedMs = _anchorMs;
     _driftHoldMs = 0;
+    if (_scroll.hasClients) {
+      _scroll.jumpTo(0);
+    }
     if (_richLyricsEnabled && _isPlaying && _interactionActive) {
       _anchorStopwatch
         ..reset()
@@ -1084,12 +1093,20 @@ class _LyricsViewState extends State<LyricsView>
     final reported = _reportedRawMs;
     _anchorMs = reported;
     _timerFloorMs = reported;
+    _lastReportedMs = reported;
     _driftHoldMs = 0;
     if (_richLyricsEnabled && _isPlaying && _interactionActive) {
       _anchorStopwatch
         ..reset()
         ..start();
       _scheduleNextDeadline();
+      if (_isSynced) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _syncPlaybackState();
+          if (_pendingAnchor) _scrollToActive(animate: false);
+        });
+      }
     } else {
       _anchorStopwatch.stop();
       _deadlineTimer?.cancel();
@@ -1175,6 +1192,31 @@ class _LyricsViewState extends State<LyricsView>
 
   void _onPosition() {
     final reported = _reportedRawMs;
+    final jumped = (reported - _lastReportedMs).abs() > 1500;
+    _lastReportedMs = reported;
+    if (jumped && _isSynced) {
+      _browseTimer?.cancel();
+      if (_browsing) _browsing = false;
+      _renderedFocus = null;
+      _renderedGapRowId = null;
+      _pendingAnchor = true;
+      _anchorRetryCount = 0;
+      _anchorMs = reported;
+      _timerFloorMs = reported;
+      _driftHoldMs = 0;
+      if (_richLyricsEnabled && _isPlaying && _interactionActive) {
+        _anchorStopwatch
+          ..reset()
+          ..start();
+      } else {
+        _anchorStopwatch.stop();
+      }
+      _syncPlaybackState();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_browsing) _scrollToActive(animate: true);
+      });
+      return;
+    }
     if (_richLyricsEnabled && _isPlaying && _interactionActive) {
       final current = _extrapolatedRawMs;
       final drift = reported - current;
@@ -1347,7 +1389,17 @@ class _LyricsViewState extends State<LyricsView>
       return;
     }
     final target = _activeScrollTarget();
-    if (target == null) return;
+    if (target == null) {
+      _pendingAnchor = true;
+      if (_anchorRetryCount < 6) {
+        _anchorRetryCount++;
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _scrollToActive(animate: false),
+        );
+      }
+      return;
+    }
+    _anchorRetryCount = 0;
     final position = _scroll.position;
     if (widget.appleMusicStyle) {
       final bounded = target.clamp(
@@ -1603,6 +1655,15 @@ class _LyricsViewState extends State<LyricsView>
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => _scrollToActive(animate: false),
           );
+        } else if (_pendingAnchor &&
+            _isSynced &&
+            _interactionActive &&
+            !_browsing &&
+            !_userScrolling &&
+            _touches.isEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _pendingAnchor) _scrollToActive(animate: false);
+          });
         }
         return _buildLines(lyrics, isPlaying);
       },

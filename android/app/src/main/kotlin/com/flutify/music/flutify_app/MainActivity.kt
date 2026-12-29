@@ -92,6 +92,7 @@ class MainActivity : AudioServiceActivity() {
         // media info replaced with lyrics
         LyricBridgePlugin.register(flutterEngine, this)
         AudioOutputPlugin.register(flutterEngine, this)
+        AudioEffectsPlugin.register(flutterEngine)
         // Custom feature "keep screen on for lyrics"
         ScreenAwakePlugin.register(flutterEngine, this)
         // Screen reader state: the player keeps its controls open for it

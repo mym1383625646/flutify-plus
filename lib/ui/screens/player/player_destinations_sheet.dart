@@ -9,6 +9,7 @@ import '../../../theme/flutify_tokens.dart';
 import '../../navigation/app_routes.dart';
 import '../../widgets/app_modal.dart';
 import '../../widgets/cover_image.dart';
+import 'equalizer_sheet.dart';
 
 /// The lyrics card's text opens destinations; the cover returns to artwork.
 class PlayerDestinationsSheet extends StatefulWidget {
@@ -125,6 +126,19 @@ class _PlayerDestinationsSheetState extends State<PlayerDestinationsSheet> {
                   builder: (context, snapshot) =>
                       _artistTile(context, snapshot.data ?? artist),
                 ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.equalizer_rounded),
+              title: Text(l10n.eqTitle),
+              onTap: () {
+                final rootContext = Navigator.of(
+                  context,
+                  rootNavigator: true,
+                ).context;
+                Navigator.pop(context);
+                if (rootContext.mounted) EqualizerSheet.show(rootContext);
+              },
+            ),
           ],
         ),
       ),

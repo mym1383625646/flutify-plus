@@ -2735,5 +2735,36 @@
     }
   },
   "telegramRateLimited": "发送过于频繁，请稍后再试。",
-  "telegramSendFailed": "发送到 Telegram 失败，请检查网络后重试。"
+  "telegramSendFailed": "发送到 Telegram 失败，请检查网络后重试。",
+  "shuffleModeTitle": "随机播放模式",
+  "shuffleModeOff": "关闭随机",
+  "shuffleModeNormal": "随机播放",
+  "shuffleModeSmart": "智能随机",
+  "toastShuffleOff": "已关闭随机播放",
+  "toastShuffleOn": "已开启随机播放",
+  "toastSmartShuffleOn": "已开启智能随机",
+  "queueSmartShuffleActive": "智能随机",
+  "queueSmartShuffleLoading": "正在推荐…",
+  "eqTitle": "均衡器与低音增强",
+  "eqSubtitleOff": "已关闭",
+  "eqSubtitleActive": "已开启 · {preset}",
+  "@eqSubtitleActive": {
+    "placeholders": {
+      "preset": {
+        "type": "String"
+      }
+    }
+  },
+  "eqReset": "重置",
+  "eqBassBoost": "低音增强",
+  "eqPresetFlat": "平衡",
+  "eqPresetBassBoost": "低音增强",
+  "eqPresetVocal": "人声",
+  "eqPresetRock": "摇滚",
+  "eqPresetPop": "流行",
+  "eqPresetElectronic": "电子",
+  "eqPresetClassical": "古典",
+  "eqPresetCustom": "自定义",
+  "settingsVisualizer": "实时音频可视化",
+  "settingsVisualizerSubtitle": "在播放页封面底部显示频谱律动效果"
 }

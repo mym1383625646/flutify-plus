@@ -58,6 +58,7 @@ class JustAudioMediaKit extends JustAudioPlatform {
 
   static JustAudioMediaKit? _instance;
   static AudioDevice? _audioDevice;
+  static String _audioFilter = '';
 
   /// Output device applied to every current and future player; null = mpv default (`auto`).
   static AudioDevice? get audioDevice => _audioDevice;
@@ -69,6 +70,13 @@ class JustAudioMediaKit extends JustAudioPlatform {
     await Future.wait(
       players.map((p) => p.setOutputDevice(device ?? AudioDevice.auto())),
     );
+  }
+
+  /// Applies a libmpv audio filter chain (`af`) to every current and future player.
+  static Future<void> setAudioFilter(String filter) async {
+    _audioFilter = filter;
+    final players = _instance?._players.values ?? const <MediaKitPlayer>[];
+    await Future.wait(players.map((p) => p.setAudioFilter(filter)));
   }
 
   /// Output devices reported by libmpv. Uses a live player when one exists,
@@ -150,6 +158,7 @@ class JustAudioMediaKit extends JustAudioPlatform {
     await player.ready();
     final device = _audioDevice;
     if (device != null) await player.setOutputDevice(device);
+    if (_audioFilter.isNotEmpty) await player.setAudioFilter(_audioFilter);
     _logger.fine('player ready! (players: $_players)');
     return player;
   }

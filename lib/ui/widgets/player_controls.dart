@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hyper_glass/hyper_ui.dart' show Pressable;
 import 'package:provider/provider.dart';
@@ -8,7 +10,9 @@ import '../../models/track.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
 import '../../theme/flutify_tokens.dart';
+import 'app_modal.dart';
 import 'flutify_progress.dart';
+import 'toast/app_toast.dart';
 
 // Shared player controls. Each control selects only the state it cares
 // about, so e.g. toggling shuffle does not rebuild the play button, cover,
@@ -113,6 +117,82 @@ class ShuffleButton extends StatelessWidget {
     this.constraints,
   });
 
+  void _toastMode(BuildContext context, ShuffleMode mode) {
+    final l10n = context.l10n;
+    final (msg, icon) = switch (mode) {
+      ShuffleMode.off => (l10n.toastShuffleOff, Icons.shuffle_rounded),
+      ShuffleMode.normal => (l10n.toastShuffleOn, Icons.shuffle_rounded),
+      ShuffleMode.smart => (l10n.toastSmartShuffleOn, Icons.auto_awesome),
+    };
+    AppToast.show(context, msg, icon: icon);
+  }
+
+  Future<void> _showModePicker(BuildContext context) async {
+    final playback = context.read<PlaybackProvider>();
+    final l10n = context.l10n;
+    final current = playback.shuffleMode;
+    final canSmart = playback.smartShuffleSource != null;
+    final picked = await showAppBottomSheet<ShuffleMode>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) {
+        final primary = Theme.of(ctx).colorScheme.primary;
+        Widget option(ShuffleMode mode, IconData icon, String title) =>
+            ListTile(
+              leading: Icon(icon, color: current == mode ? primary : null),
+              title: Text(
+                title,
+                style: TextStyle(
+                  fontWeight: current == mode
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: current == mode ? primary : null,
+                ),
+              ),
+              trailing: current == mode
+                  ? Icon(Icons.check_rounded, color: primary)
+                  : null,
+              onTap: () => Navigator.pop(ctx, mode),
+            );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l10n.shuffleModeTitle,
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              option(ShuffleMode.off, Icons.east_rounded, l10n.shuffleModeOff),
+              option(
+                ShuffleMode.normal,
+                Icons.shuffle_rounded,
+                l10n.shuffleModeNormal,
+              ),
+              if (canSmart)
+                option(
+                  ShuffleMode.smart,
+                  Icons.auto_awesome,
+                  l10n.shuffleModeSmart,
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || !context.mounted || picked == current) return;
+    await playback.setShuffleMode(picked);
+    if (context.mounted) _toastMode(context, playback.shuffleMode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final (mode, loadingSmart) = context
@@ -122,49 +202,72 @@ class ShuffleButton extends StatelessWidget {
     final primary = Theme.of(context).colorScheme.primary;
     final active = mode != ShuffleMode.off;
     final smart = mode == ShuffleMode.smart;
-    return IconButton(
-      tooltip: switch (mode) {
-        ShuffleMode.off => context.l10n.playerShuffleOn,
-        ShuffleMode.normal => context.l10n.playerSmartShuffleOn,
-        ShuffleMode.smart => context.l10n.playerSmartShuffleActive,
-      },
-      constraints: constraints,
-      padding: constraints != null ? EdgeInsets.zero : null,
-      icon: _ActiveDot(
-        active: active,
-        color: primary,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            Icon(
-              Icons.shuffle_rounded,
-              size: size,
-              color: active ? primary : inactiveColor,
-            ),
-            if (smart)
-              Positioned(
-                top: -4,
-                right: -5,
-                child: loadingSmart
-                    ? SizedBox(
-                        width: size * 0.42,
-                        height: size * 0.42,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.6,
-                          color: primary,
-                        ),
-                      )
-                    : Icon(
-                        Icons.auto_awesome,
-                        size: size * 0.46,
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () => unawaited(_showModePicker(context)),
+      child: IconButton(
+        tooltip: switch (mode) {
+          ShuffleMode.off => context.l10n.playerShuffleOn,
+          ShuffleMode.normal => context.l10n.playerSmartShuffleOn,
+          ShuffleMode.smart => context.l10n.playerSmartShuffleActive,
+        },
+        constraints: constraints,
+        padding: constraints != null ? EdgeInsets.zero : null,
+        icon: _ActiveDot(
+          active: active,
+          color: primary,
+          child: smart
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.shuffle_rounded,
+                        size: size * 0.88,
                         color: primary,
                       ),
-              ),
-          ],
+                      const SizedBox(width: 2),
+                      if (loadingSmart)
+                        SizedBox(
+                          width: size * 0.45,
+                          height: size * 0.45,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.6,
+                            color: primary,
+                          ),
+                        )
+                      else
+                        Icon(
+                          Icons.auto_awesome,
+                          size: size * 0.5,
+                          color: primary,
+                        ),
+                    ],
+                  ),
+                )
+              : Icon(
+                  Icons.shuffle_rounded,
+                  size: size,
+                  color: active ? primary : inactiveColor,
+                ),
         ),
+        onPressed: () async {
+          final playback = context.read<PlaybackProvider>();
+          final prev = playback.shuffleMode;
+          await playback.toggleShuffle();
+          if (context.mounted && playback.shuffleMode != prev) {
+            _toastMode(context, playback.shuffleMode);
+          }
+        },
       ),
-      onPressed: () => context.read<PlaybackProvider>().toggleShuffle(),
     );
   }
 }
