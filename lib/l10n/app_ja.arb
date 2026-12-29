@@ -1678,5 +1678,10 @@
   "onboardingPlusTipLibraryTitle": "ダウンロードと再生統計",
   "onboardingPlusTipLibraryBody": "オフライン曲・再生キャッシュ・端末内のみの再生統計をライブラリで管理できます。",
   "onboardingPlusTipShareTitle": "歌詞カードと Telegram 送信",
-  "onboardingPlusTipShareBody": "共有できる歌詞カードの作成や、Telegram への曲送信に対応しています（設定 → ネットワークで ID を登録）。"
+  "onboardingPlusTipShareBody": "共有できる歌詞カードの作成や、Telegram への曲送信に対応しています（設定 → ネットワークで ID を登録）。",
+  "settingsAudioQuality": "音質",
+  "settingsAudioQualitySubtitle": "Spotify アカウントで利用できる最高ビットレートを自動選択します",
+  "audioQualityVeryHigh": "最高（最大 320 kbps）",
+  "audioQualityHigh": "高（160 kbps）",
+  "audioQualityNormal": "標準（96 kbps · 節約）"
 }

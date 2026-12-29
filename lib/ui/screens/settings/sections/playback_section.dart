@@ -149,6 +149,7 @@ class PlaybackSection extends StatelessWidget {
             source: playPlaySource,
             isZh: isZh,
           ),
+        const AudioQualityTile(),
         if (!kIsWeb && Platform.isAndroid)
           SettingsSwitchTile(
             title: isZh
@@ -306,6 +307,45 @@ class PlaybackSection extends StatelessWidget {
 /// Minus sign instead of a hyphen, as wide as a digit, so the label doesn't
 /// shift while dragging.
 String _signedDb(int db) => db < 0 ? '\u2212${-db}' : '$db';
+
+/// "Audio quality": shared by Settings → Playback and Onboarding.
+class AudioQualityTile extends StatelessWidget {
+  const AudioQualityTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final preferences = context.read<PreferencesProvider>();
+    final quality = context.select<PreferencesProvider, AudioQuality>(
+      (p) => p.prefs.audioQuality,
+    );
+    return SettingsTile(
+      title: l10n.settingsAudioQuality,
+      subtitle: l10n.settingsAudioQualitySubtitle,
+      below: SettingsMenuField<AudioQuality>(
+        semanticLabel: l10n.settingsAudioQuality,
+        icon: Icons.high_quality_rounded,
+        value: quality,
+        options: [
+          SettingsMenuOption(
+            value: AudioQuality.veryHigh,
+            label: l10n.audioQualityVeryHigh,
+          ),
+          SettingsMenuOption(
+            value: AudioQuality.high,
+            label: l10n.audioQualityHigh,
+          ),
+          SettingsMenuOption(
+            value: AudioQuality.normal,
+            label: l10n.audioQualityNormal,
+          ),
+        ],
+        onChanged: (v) =>
+            preferences.update(preferences.prefs.copyWith(audioQuality: v)),
+      ),
+    );
+  }
+}
 
 /// "Default repeat mode": shared by the settings page and onboarding.
 class DefaultRepeatTile extends StatelessWidget {

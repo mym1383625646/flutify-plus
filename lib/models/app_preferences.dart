@@ -42,6 +42,10 @@ enum BluetoothLyricsMode { off, car, all }
 /// desktop sidebar).
 enum LibrarySort { recent, alphabetical }
 
+/// Preferred streaming/download audio quality. Higher tiers automatically
+/// fall back to the best bitrate permitted by the user's Spotify account.
+enum AudioQuality { veryHigh, high, normal }
+
 /// Non-appearance UI preferences (appearance lives in `AppearanceSettings`;
 /// playback preferences are held by PlaybackProvider).
 ///
@@ -294,6 +298,9 @@ class AppPreferences {
   /// Whether the live audio visualizer overlay is shown on the player artwork.
   final bool visualizerEnabled;
 
+  /// Preferred streaming/download audio quality (defaults to [AudioQuality.veryHigh]).
+  final AudioQuality audioQuality;
+
   const AppPreferences({
     this.language = AppLanguage.en,
     this.lyricsScale = 1.0,
@@ -361,6 +368,7 @@ class AppPreferences {
     this.telegramTarget = '',
     this.equalizer = EqualizerSettings.defaults,
     this.visualizerEnabled = true,
+    this.audioQuality = AudioQuality.veryHigh,
   });
 
   static const AppPreferences defaults = AppPreferences();
@@ -454,6 +462,7 @@ class AppPreferences {
     String? telegramTarget,
     EqualizerSettings? equalizer,
     bool? visualizerEnabled,
+    AudioQuality? audioQuality,
   }) {
     return AppPreferences(
       language: language ?? this.language,
@@ -563,6 +572,7 @@ class AppPreferences {
           : this.telegramTarget,
       equalizer: equalizer ?? this.equalizer,
       visualizerEnabled: visualizerEnabled ?? this.visualizerEnabled,
+      audioQuality: audioQuality ?? this.audioQuality,
     );
   }
 
@@ -634,6 +644,7 @@ class AppPreferences {
     'telegramTarget': telegramTarget,
     'equalizer': equalizer.toJson(),
     'visualizerEnabled': visualizerEnabled,
+    'audioQuality': audioQuality.name,
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
@@ -871,6 +882,11 @@ class AppPreferences {
           : d.telegramTarget,
       equalizer: EqualizerSettings.fromJson(json['equalizer']),
       visualizerEnabled: flag(json['visualizerEnabled'], d.visualizerEnabled),
+      audioQuality: pick(
+        AudioQuality.values,
+        json['audioQuality'],
+        d.audioQuality,
+      ),
     );
   }
 
@@ -977,7 +993,8 @@ class AppPreferences {
       listEquals(other.autoDownloadPlaylistIds, autoDownloadPlaylistIds) &&
       other.telegramTarget == telegramTarget &&
       other.equalizer == equalizer &&
-      other.visualizerEnabled == visualizerEnabled;
+      other.visualizerEnabled == visualizerEnabled &&
+      other.audioQuality == audioQuality;
 
   @override
   int get hashCode => Object.hashAll([
@@ -1049,5 +1066,6 @@ class AppPreferences {
     telegramTarget,
     equalizer,
     visualizerEnabled,
+    audioQuality,
   ]);
 }

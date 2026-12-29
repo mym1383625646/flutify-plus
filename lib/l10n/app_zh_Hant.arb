@@ -1962,5 +1962,10 @@
   "onboardingPlusTipLibraryTitle": "離線下載與聽歌統計",
   "onboardingPlusTipLibraryBody": "在音樂庫中管理離線歌曲、播放快取以及僅儲存在本機的聽歌統計。",
   "onboardingPlusTipShareTitle": "歌詞卡片與傳送到 Telegram",
-  "onboardingPlusTipShareBody": "產生可分享的歌詞卡片，或將歌曲傳送到 Telegram（在設定 → 網路中設定 ID）。"
+  "onboardingPlusTipShareBody": "產生可分享的歌詞卡片，或將歌曲傳送到 Telegram（在設定 → 網路中設定 ID）。",
+  "settingsAudioQuality": "音訊品質",
+  "settingsAudioQualitySubtitle": "自動使用目前 Spotify 帳戶允許的最高位元率",
+  "audioQualityVeryHigh": "極高（最高 320 kbps）",
+  "audioQualityHigh": "高（160 kbps）",
+  "audioQualityNormal": "標準（96 kbps · 省流量）"
 }

@@ -1678,5 +1678,10 @@
   "onboardingPlusTipLibraryTitle": "Downloads & Listening Stats",
   "onboardingPlusTipLibraryBody": "Manage offline tracks, Play Cache, and private on-device Listening Stats inside Library.",
   "onboardingPlusTipShareTitle": "Lyric Cards & Send to Telegram",
-  "onboardingPlusTipShareBody": "Create shareable Lyric Cards or send tracks to Telegram (configure your ID in Settings → Network)."
+  "onboardingPlusTipShareBody": "Create shareable Lyric Cards or send tracks to Telegram (configure your ID in Settings → Network).",
+  "settingsAudioQuality": "Audio quality",
+  "settingsAudioQualitySubtitle": "Automatically uses the highest bitrate your Spotify account allows",
+  "audioQualityVeryHigh": "Very High (up to 320 kbps)",
+  "audioQualityHigh": "High (160 kbps)",
+  "audioQualityNormal": "Normal (96 kbps · Data saver)"
 }

@@ -175,6 +175,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         title: l10n.onboardingPlaybackTitle,
         body: l10n.onboardingPlaybackBody,
         tiles: [
+          const AudioQualityTile(),
           const _EqualizerOnboardingTile(),
           const _VisualizerOnboardingTile(),
           if (OnboardingScreen._isAndroid) const _StopOnCloseOnboardingTile(),

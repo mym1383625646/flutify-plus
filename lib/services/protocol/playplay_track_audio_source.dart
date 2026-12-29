@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/utils/spotify_id.dart';
+import '../../models/app_preferences.dart' show AudioQuality;
 import '../../models/audio_playback_info.dart';
 import '../auth/playplay_desktop_auth_service.dart';
 import '../cache/cache_location.dart';
@@ -65,6 +66,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   final PlayPlayDesktopAuthService desktopAuth;
   final EmeTrackAudioSource fallback;
   final bool Function()? useDesktopApi;
+  final AudioQuality Function()? audioQuality;
   final OfflineAudioStore? offlineStore;
   final http.Client _client;
   final String cacheDirectory;
@@ -74,6 +76,24 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   final Map<String, Future<LoadedAudio>> _inFlight = {};
   final Set<String> _loadingPaths = {};
   int _maxCacheBytes = 512 * 1024 * 1024;
+  bool _highBitrateDenied = false;
+  int _highBitrateDeniedCredVersion = -1;
+
+  /// Returns OGG Vorbis wire format codes ordered according to [quality]:
+  /// `2` = 320 kbps, `1` = 160 kbps, `0` = 96 kbps.
+  static List<int> formatOrderFor(AudioQuality quality) => switch (quality) {
+    AudioQuality.veryHigh => const [2, 1, 0],
+    AudioQuality.high => const [1, 0, 2],
+    AudioQuality.normal => const [0, 1, 2],
+  };
+
+  /// Maps an OGG Vorbis wire format code to [AudioFileFormat] and bitrate bps.
+  static ({AudioFileFormat format, int bitrate}) metadataForWire(int fmt) =>
+      switch (fmt) {
+        2 => (format: AudioFileFormat.oggVorbis320, bitrate: 320000),
+        1 => (format: AudioFileFormat.oggVorbis160, bitrate: 160000),
+        _ => (format: AudioFileFormat.oggVorbis96, bitrate: 96000),
+      };
 
   /// Diagnostic state for the most recent playback attempt.
   bool lastUsedPlayPlay = false;
@@ -94,6 +114,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     required this.fallback,
     required this.cacheDirectory,
     this.useDesktopApi,
+    this.audioQuality,
     this.offlineStore,
     this.cacheDirectoryProvider,
     CacheLock? cacheLock,
@@ -299,7 +320,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     try {
       final result = await _downloadAndDecryptPlayPlay(trackId, progress);
       _setFailure(null);
-      return result;
+      return (file: result.file, fileIdHex: result.fileIdHex);
     } catch (e) {
       _setFailure(e.toString());
       rethrow;
@@ -318,10 +339,15 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     void Function(double progress)? progress,
   ) async {
     final result = await _downloadAndDecryptPlayPlay(trackId, progress);
-    return _buildLoadedAudio(trackId, result.fileIdHex, result.file);
+    return _buildLoadedAudio(
+      trackId,
+      result.fileIdHex,
+      result.file,
+      fmt: result.fmt,
+    );
   }
 
-  Future<({File file, String fileIdHex})> _downloadAndDecryptPlayPlay(
+  Future<({File file, String fileIdHex, int fmt})> _downloadAndDecryptPlayPlay(
     String trackId,
     void Function(double progress)? progress,
   ) async {
@@ -334,112 +360,156 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     }
   }
 
-  Future<({File file, String fileIdHex})> _downloadAndDecryptPlayPlayOnce(
+  Future<({File file, String fileIdHex, int fmt})>
+  _downloadAndDecryptPlayPlayOnce(
     String trackId,
     void Function(double progress)? progress,
   ) async {
     progress?.call(0.05);
     final accessToken = await desktopAuth.ensureDesktopAccessToken();
     final clientToken = await desktopAuth.ensureDesktopClientToken();
+    final quality = audioQuality?.call() ?? AudioQuality.veryHigh;
 
-    // 1. Resolve Ogg Vorbis 20B file_id via extended-metadata
-    final fileIdHex = await _resolveOggFileId(
+    if (_highBitrateDenied &&
+        _highBitrateDeniedCredVersion != desktopAuth.credentialsVersion.value) {
+      _highBitrateDenied = false;
+    }
+
+    // 1. Resolve Ogg Vorbis 20B file_id candidates ordered by AudioQuality
+    final allCandidates = await _resolveOggCandidates(
       trackId,
+      quality: quality,
       accessToken: accessToken,
       clientToken: clientToken,
     );
+    final candidates =
+        (_highBitrateDenied && allCandidates.any((c) => c.fmt != 2))
+        ? allCandidates.where((c) => c.fmt != 2).toList()
+        : allCandidates;
     progress?.call(0.15);
 
-    final targetFile = _cacheFile(fileIdHex);
-    if (targetFile.existsSync() && targetFile.lengthSync() > 1024) {
+    Object? lastErr;
+    for (var i = 0; i < candidates.length; i++) {
+      final candidate = candidates[i];
+      final fileIdHex = candidate.fileIdHex;
+      final fmt = candidate.fmt;
+      final targetFile = _cacheFile(fileIdHex);
+      if (targetFile.existsSync() && targetFile.lengthSync() > 1024) {
+        unawaited(
+          offlineStore?.recordCacheHit(trackId: trackId, fileIdHex: fileIdHex),
+        );
+        progress?.call(1.0);
+        return (file: targetFile, fileIdHex: fileIdHex, fmt: fmt);
+      }
+
+      // 2. PlayPlay v5 key exchange + 3. Resolve CDN URL (fall back on 403/404)
+      final Uint8List obfKey;
+      final String cdnUrl;
+      try {
+        obfKey = await _exchangePlayPlayKey(
+          fileIdHex,
+          accessToken: accessToken,
+          clientToken: clientToken,
+        );
+        progress?.call(0.25);
+        cdnUrl = await _resolveCdnUrl(
+          fileIdHex,
+          accessToken: accessToken,
+          clientToken: clientToken,
+        );
+      } on _PlayPlayHttpError catch (e) {
+        lastErr = e;
+        if ((e.statusCode == 403 || e.statusCode == 404) &&
+            i + 1 < candidates.length) {
+          if (fmt == 2) {
+            _highBitrateDenied = true;
+            _highBitrateDeniedCredVersion =
+                desktopAuth.credentialsVersion.value;
+          }
+          debugPrint(
+            '[playplay-src] fmt=$fmt denied (HTTP ${e.statusCode}) for $trackId, trying lower quality',
+          );
+          continue;
+        }
+        rethrow;
+      }
+
+      final audioKey = await PlayPlayNativeFfi.extractAudioKey(obfKey);
+      progress?.call(0.35);
+
+      final resp = await _client.get(
+        Uri.parse(cdnUrl),
+        headers: {'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent},
+      );
+      if (resp.statusCode != 200) {
+        throw TrackPlaybackException(
+          TrackPlaybackFailure.network,
+          'CDN 下载失败: HTTP ${resp.statusCode}',
+        );
+      }
+      progress?.call(0.85);
+
+      // 4. Pure-Rust hardware AES-128-CTR decrypt (~4 ms) + strip 0xA7 Spotify Ogg header
+      final dec = await PlayPlayNativeFfi.decryptRange(
+        audioKey,
+        0,
+        resp.bodyBytes,
+      );
+      final oggBytes =
+          (dec.length > _spotifyOggHeaderSize &&
+              dec[_spotifyOggHeaderSize] == 0x4F &&
+              dec[_spotifyOggHeaderSize + 1] == 0x67 &&
+              dec[_spotifyOggHeaderSize + 2] == 0x67 &&
+              dec[_spotifyOggHeaderSize + 3] == 0x53)
+          ? Uint8List.sublistView(dec, _spotifyOggHeaderSize)
+          : dec;
+
+      _loadingPaths.add(targetFile.path);
+      try {
+        await _cacheLock.run(() async {
+          await _dir.create(recursive: true);
+          final tmp = File('${targetFile.path}.part');
+          await tmp.writeAsBytes(oggBytes, flush: true);
+          if (targetFile.existsSync()) await targetFile.delete();
+          await tmp.rename(targetFile.path);
+        });
+      } finally {
+        _loadingPaths.remove(targetFile.path);
+      }
+
       unawaited(
         offlineStore?.recordCacheHit(trackId: trackId, fileIdHex: fileIdHex),
       );
       progress?.call(1.0);
-      return (file: targetFile, fileIdHex: fileIdHex);
-    }
-
-    // 2. PlayPlay v5 key exchange -> 16B obfuscated_key -> 16B plaintext AES-128 K0
-    final obfKey = await _exchangePlayPlayKey(
-      fileIdHex,
-      accessToken: accessToken,
-      clientToken: clientToken,
-    );
-    progress?.call(0.25);
-    final audioKey = await PlayPlayNativeFfi.extractAudioKey(obfKey);
-    progress?.call(0.35);
-
-    // 3. Resolve CDN URL & download encrypted Ogg
-    final cdnUrl = await _resolveCdnUrl(
-      fileIdHex,
-      accessToken: accessToken,
-      clientToken: clientToken,
-    );
-    final resp = await _client.get(
-      Uri.parse(cdnUrl),
-      headers: {'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent},
-    );
-    if (resp.statusCode != 200) {
-      throw TrackPlaybackException(
-        TrackPlaybackFailure.network,
-        'CDN 下载失败: HTTP ${resp.statusCode}',
+      unawaited(trimCache());
+      debugPrint(
+        '[playplay-src] Ready $trackId (fmt=$fmt) -> ${p.basename(targetFile.path)} (${oggBytes.length} bytes)',
       );
+      return (file: targetFile, fileIdHex: fileIdHex, fmt: fmt);
     }
-    progress?.call(0.85);
-
-    // 4. Pure-Rust hardware AES-128-CTR decrypt (~4 ms) + strip 0xA7 Spotify Ogg header
-    final dec = await PlayPlayNativeFfi.decryptRange(
-      audioKey,
-      0,
-      resp.bodyBytes,
-    );
-    final oggBytes =
-        (dec.length > _spotifyOggHeaderSize &&
-            dec[_spotifyOggHeaderSize] == 0x4F &&
-            dec[_spotifyOggHeaderSize + 1] == 0x67 &&
-            dec[_spotifyOggHeaderSize + 2] == 0x67 &&
-            dec[_spotifyOggHeaderSize + 3] == 0x53)
-        ? Uint8List.sublistView(dec, _spotifyOggHeaderSize)
-        : dec;
-
-    _loadingPaths.add(targetFile.path);
-    try {
-      await _cacheLock.run(() async {
-        await _dir.create(recursive: true);
-        final tmp = File('${targetFile.path}.part');
-        await tmp.writeAsBytes(oggBytes, flush: true);
-        if (targetFile.existsSync()) await targetFile.delete();
-        await tmp.rename(targetFile.path);
-      });
-    } finally {
-      _loadingPaths.remove(targetFile.path);
-    }
-
-    unawaited(
-      offlineStore?.recordCacheHit(trackId: trackId, fileIdHex: fileIdHex),
-    );
-    progress?.call(1.0);
-    unawaited(trimCache());
-    debugPrint(
-      '[playplay-src] Ready $trackId -> ${p.basename(targetFile.path)} (${oggBytes.length} bytes)',
-    );
-    return (file: targetFile, fileIdHex: fileIdHex);
+    throw lastErr ?? StateError('No playable OGG Vorbis file for $trackId');
   }
 
-  LoadedAudio _buildLoadedAudio(String trackId, String fileIdHex, File file) {
+  LoadedAudio _buildLoadedAudio(
+    String trackId,
+    String fileIdHex,
+    File file, {
+    int fmt = 1,
+  }) {
     final fileIdBytes = Uint8List.fromList([
       for (var i = 0; i < fileIdHex.length; i += 2)
         int.parse(fileIdHex.substring(i, i + 2), radix: 16),
     ]);
+    final meta = metadataForWire(fmt);
     return LoadedAudio(
-      playbackInfo: const AudioPlaybackInfo(
-        bitrate: 160000,
-        format: AudioFileFormat.oggVorbis160,
+      playbackInfo: AudioPlaybackInfo(
+        bitrate: meta.bitrate,
+        format: meta.format,
       ),
       file: file,
       source: TrackAudioFile(
         fileId: fileIdBytes,
-        format: AudioFileFormat.oggVorbis160,
+        format: meta.format,
       ),
       durationMs: null,
       trackId: trackId,
@@ -447,8 +517,9 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     );
   }
 
-  Future<String> _resolveOggFileId(
+  Future<List<({int fmt, String fileIdHex})>> _resolveOggCandidates(
     String trackId, {
+    required AudioQuality quality,
     required String accessToken,
     required String clientToken,
   }) async {
@@ -506,9 +577,12 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     }
 
     scan(resp.bodyBytes, 0);
-    for (final fmt in const [1, 2, 0]) {
-      if (files.containsKey(fmt)) return files[fmt]!;
+    final ordered = <({int fmt, String fileIdHex})>[];
+    for (final fmt in formatOrderFor(quality)) {
+      final hex = files[fmt];
+      if (hex != null) ordered.add((fmt: fmt, fileIdHex: hex));
     }
+    if (ordered.isNotEmpty) return ordered;
     throw StateError('No OGG Vorbis AudioFile found for $trackId');
   }
 

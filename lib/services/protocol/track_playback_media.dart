@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import '../../core/rust_core.dart';
+import '../../models/app_preferences.dart' show AudioQuality;
 import '../../src/rust/api/backend.dart' as rust;
 import '../rust_backend_bridge.dart';
 
@@ -73,6 +74,32 @@ class TrackPlaybackMedia {
     if (cbcs.isEmpty) return null;
     cbcs.sort((a, b) => a.bitrate.compareTo(b.bitrate));
     return cbcs.first;
+  }
+
+  /// Returns MP4 audio candidates ordered according to [quality] so callers
+  /// can try the preferred bitrate first and fall back cleanly when the
+  /// account does not have entitlement for a higher bitrate.
+  List<PlaybackFile> selectCandidates({
+    required bool fairPlay,
+    required AudioQuality quality,
+  }) {
+    final targetKey = fairPlay ? 'file_ids_mp4_cbcs' : 'file_ids_mp4';
+    final pool = mp4Files.where((f) => f.formatKey == targetKey).toList();
+    if (pool.length <= 1) return pool;
+    switch (quality) {
+      case AudioQuality.veryHigh:
+        pool.sort((a, b) => b.bitrate.compareTo(a.bitrate));
+        return pool;
+      case AudioQuality.high:
+        final withinTarget = pool.where((f) => f.bitrate <= 160000).toList()
+          ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
+        final aboveTarget = pool.where((f) => f.bitrate > 160000).toList()
+          ..sort((a, b) => a.bitrate.compareTo(b.bitrate));
+        return [...withinTarget, ...aboveTarget];
+      case AudioQuality.normal:
+        pool.sort((a, b) => a.bitrate.compareTo(b.bitrate));
+        return pool;
+    }
   }
 }
 

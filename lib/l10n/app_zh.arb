@@ -2792,5 +2792,10 @@
   "onboardingPlusTipLibraryTitle": "离线下载与听歌统计",
   "onboardingPlusTipLibraryBody": "在音乐库中管理离线歌曲、播放缓存以及仅保存在本机的听歌统计。",
   "onboardingPlusTipShareTitle": "歌词卡片与发送到 Telegram",
-  "onboardingPlusTipShareBody": "生成可分享的歌词卡片，或将歌曲发送到 Telegram（在设置 → 网络中配置 ID）。"
+  "onboardingPlusTipShareBody": "生成可分享的歌词卡片，或将歌曲发送到 Telegram（在设置 → 网络中配置 ID）。",
+  "settingsAudioQuality": "音频质量",
+  "settingsAudioQualitySubtitle": "自动使用当前 Spotify 账号允许的最高码率",
+  "audioQualityVeryHigh": "极高（最高 320 kbps）",
+  "audioQualityHigh": "高（160 kbps）",
+  "audioQualityNormal": "标准（96 kbps · 省流量）"
 }

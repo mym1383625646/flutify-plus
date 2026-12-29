@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/utils/spotify_id.dart';
+import '../../models/app_preferences.dart' show AudioQuality;
 import '../../models/audio_playback_info.dart';
 import '../audio/audio_engine.dart';
 import '../auth/client_profile.dart';
@@ -86,6 +87,13 @@ class EmeTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   /// step, so it's blocked up front before downloading.
   final bool Function()? webSessionReady;
 
+  /// Preferred audio quality. Defaults to [AudioQuality.veryHigh] with
+  /// automatic fallback to the highest bitrate permitted by the account.
+  final AudioQuality Function()? audioQuality;
+
+  /// Session bitrate ceiling discovered after Spotify rejects a higher bitrate.
+  int? _entitlementMaxBitrate;
+
   int _maxCacheBytes = 512 * 1024 * 1024;
 
   /// Loads in progress (merged per track).
@@ -104,6 +112,7 @@ class EmeTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     this.playingPath,
     CacheLock? cacheLock,
     this.webSessionReady,
+    this.audioQuality,
     http.Client? client,
   }) : _cacheLock = cacheLock ?? CacheLock(),
        _client = client ?? http.Client();
@@ -296,54 +305,104 @@ class EmeTrackAudioSource implements TrackAudioSource, AudioCacheStore {
         '此播客需要先完成 Web 登录',
       );
     }
-    final file = useFairPlay
-        ? media.selectCbcsForFairPlay()
-        : media.selectForFree();
-    if (file == null) {
+    final quality = audioQuality?.call() ?? AudioQuality.veryHigh;
+    final rawCandidates = media.selectCandidates(
+      fairPlay: useFairPlay,
+      quality: quality,
+    );
+    if (rawCandidates.isEmpty) {
       throw TrackPlaybackException(
         TrackPlaybackFailure.unavailable,
         episode ? '这集播客没有可用的音频文件' : '这首歌没有可用的 DRM 音频文件',
       );
     }
+    final cap = _entitlementMaxBitrate;
+    final candidates = cap == null
+        ? rawCandidates
+        : [
+            ...rawCandidates.where((f) => f.bitrate <= cap),
+            ...rawCandidates.where((f) => f.bitrate > cap),
+          ];
+
+    // 2) sneaktables for the HLS manifest while storage-resolve gets the CDN
+    //    URLs (independent, so running them in parallel saves a round trip).
+    //    If a higher bitrate is refused, automatically fall back to the next
+    //    lower candidate permitted by the account.
+    progress?.call(0.15);
+    PlaybackFile? chosenFile;
+    String? chosenM3u8;
+    List<String>? chosenCdnUrls;
+    bool chosenComplete = false;
+    Object? lastResolveError;
+
+    for (var i = 0; i < candidates.length; i++) {
+      final candidate = candidates[i];
+      final candidateDest = _cacheFile(candidate.fileIdHex);
+      final candidateDone = File('${candidateDest.path}.done');
+      final complete =
+          candidateDest.existsSync() &&
+          candidateDone.existsSync() &&
+          candidateDest.lengthSync() > 0;
+      final cdnFuture = complete
+          ? null
+          : resolveAudioStorage(
+              fileIdHex: candidate.fileIdHex,
+              headers: _headers,
+              client: _client,
+            ).then((r) => r.cdnUrls);
+      cdnFuture?.ignore();
+      try {
+        final m3u8 = await fetchHlsManifest(
+          candidate.fileIdHex,
+          headers: _headers,
+          client: _client,
+        );
+        final urls = cdnFuture == null ? null : await cdnFuture;
+        chosenFile = candidate;
+        chosenM3u8 = m3u8;
+        chosenCdnUrls = urls;
+        chosenComplete = complete;
+        break;
+      } catch (e) {
+        lastResolveError = e;
+        debugPrint(
+          '[eme-src] candidate br=${candidate.bitrate} failed ($e)',
+        );
+        if (i + 1 < candidates.length &&
+            candidate.bitrate > candidates[i + 1].bitrate) {
+          final errText = e.toString();
+          if (errText.contains('403') || errText.contains('404')) {
+            _entitlementMaxBitrate = candidates[i + 1].bitrate;
+          }
+          continue;
+        }
+        break;
+      }
+    }
+
+    if (chosenFile == null || chosenM3u8 == null) {
+      debugPrint('[eme-src] HLS 清单失败: $lastResolveError');
+      throw TrackPlaybackException(
+        TrackPlaybackFailure.network,
+        '获取播放清单失败',
+        lastResolveError,
+      );
+    }
+    final file = chosenFile;
+    final m3u8 = chosenM3u8;
     debugPrint(
       '[eme-src] 选定 file_id=${file.fileIdHex.length > 16 ? file.fileIdHex.substring(0, 16) : file.fileIdHex}… br=${file.bitrate} group=${file.formatKey}',
     );
+    debugPrint('[eme-src] HLS 清单 OK（${m3u8.length} 字符）');
 
-    // 2) sneaktables for the HLS manifest while storage-resolve gets the CDN
-    //    URLs (independent, so running them in parallel saves a round trip)
-    progress?.call(0.15);
     final dest = _cacheFile(file.fileIdHex);
     _loadingPaths.add(dest.path);
     var handedOff = false;
     try {
       final doneMarker = File('${dest.path}.done');
-      final complete =
-          dest.existsSync() && doneMarker.existsSync() && dest.lengthSync() > 0;
-      final cdnUrls = complete
+      final cdnUrls = chosenComplete
           ? null
-          : resolveAudioStorage(
-              fileIdHex: file.fileIdHex,
-              headers: _headers,
-              client: _client,
-            ).then((r) => r.cdnUrls);
-      cdnUrls
-          ?.ignore(); // Unawaited if the manifest fails; avoid unhandled error
-      final String m3u8;
-      try {
-        m3u8 = await fetchHlsManifest(
-          file.fileIdHex,
-          headers: _headers,
-          client: _client,
-        );
-        debugPrint('[eme-src] HLS 清单 OK（${m3u8.length} 字符）');
-      } catch (e) {
-        debugPrint('[eme-src] HLS 清单失败: $e');
-        throw TrackPlaybackException(
-          TrackPlaybackFailure.network,
-          '获取播放清单失败',
-          e,
-        );
-      }
+          : Future<List<String>>.value(chosenCdnUrls ?? const []);
 
       // 3) Download the encrypted m4a: use a complete cache hit directly;
       //    otherwise download in the background and return once the init

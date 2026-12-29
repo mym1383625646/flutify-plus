@@ -399,6 +399,9 @@ Future<Widget> initializeFlutifyApp(
     playingPath: () => emePlayer.currentAudioPath,
     cacheLock: audioCacheLocation.lock,
     webSessionReady: () => webTokenService.hasSpDc,
+    audioQuality: () => AppPreferences.decode(
+      storageService.preferences.preferencesJson,
+    ).audioQuality,
     accessToken: () async {
       try {
         await authService.ensureAccessToken();
@@ -427,6 +430,9 @@ Future<Widget> initializeFlutifyApp(
     useDesktopApi: () => AppPreferences.decode(
       storageService.preferences.preferencesJson,
     ).useDesktopPlayPlayApi,
+    audioQuality: () => AppPreferences.decode(
+      storageService.preferences.preferencesJson,
+    ).audioQuality,
     offlineStore: offlineAudioStore,
     cacheDirectoryProvider: () =>
         audioCacheLocation.rootFor(CacheCategory.audio),
