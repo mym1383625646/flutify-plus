@@ -7,7 +7,6 @@ import 'package:flutter/scheduler.dart';
 import '../../../models/lyrics_particles.dart';
 import '../../../models/super_screen_settings.dart';
 import '../../../services/super_screen/super_screen_state.dart';
-import '../../../theme/md3e_typography.dart';
 import 'super_line_text.dart';
 
 /// The super screen: the current lyric line as large as the screen allows,
@@ -379,7 +378,8 @@ class _BlockView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = TextStyle(
-      fontFamily: MD3ETypography.fontFamily,
+      fontFamily: settings.font.fontFamily,
+      fontFamilyFallback: settings.font.fallbackFamilies,
       fontWeight: switch (settings.weight) {
         SuperScreenWeight.regular => FontWeight.w500,
         SuperScreenWeight.bold => FontWeight.w700,
@@ -513,7 +513,8 @@ class _InfoBar extends StatelessWidget {
     final track = state.track;
     final art = state.art;
     final style = TextStyle(
-      fontFamily: MD3ETypography.fontFamily,
+      fontFamily: settings.font.fontFamily,
+      fontFamilyFallback: settings.font.fallbackFamilies,
       color: color.withValues(alpha: 0.85),
       fontSize: height * 0.36,
       fontWeight: FontWeight.w600,

@@ -47,9 +47,10 @@ class FlutifyDialog extends StatelessWidget {
     // dialog-default); desktop stays centered.
     final bottom =
         context.tokens.hyperMaterial && MediaQuery.sizeOf(context).width < 600;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     final inset = bottom
         ? const EdgeInsets.fromLTRB(16, 24, 16, 24)
-        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+        : EdgeInsets.symmetric(horizontal: narrow ? 24 : 40, vertical: 24);
     // Same as the Material [Dialog]: make room for the soft keyboard so text
     // fields aren't hidden behind it.
     return AnimatedPadding(
@@ -248,14 +249,16 @@ class FlutifyDialog extends StatelessWidget {
               padding: padding,
               child: hyper
                   ? _HyperActions(actions)
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < actions.length; i++) ...[
-                          if (i > 0) SizedBox(width: dialogTheme.actionGap),
-                          actions[i],
-                        ],
-                      ],
+                  : Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        runAlignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: dialogTheme.actionGap,
+                        runSpacing: 8,
+                        children: actions,
+                      ),
                     ),
             ),
         ],
@@ -281,21 +284,54 @@ class _HyperActions extends StatelessWidget {
     final hasFilled = actions.any(
       (a) => a is AppButton && a.style == M3EButtonStyle.filled,
     );
+    Widget buildAction(Widget widget, {required bool primary}) =>
+        switch (widget) {
+          final AppButton a => _HyperAction(
+            primary: primary,
+            onTap: a.enabled ? a.onPressed : null,
+            child: a.content(),
+          ),
+          final other => Center(child: other),
+        };
+    if (actions.length > 2) {
+      final primaryIndex = hasFilled
+          ? actions.indexWhere(
+              (a) => a is AppButton && a.style == M3EButtonStyle.filled,
+            )
+          : actions.length - 1;
+      final secondary = <Widget>[
+        for (var i = 0; i < actions.length; i++)
+          if (i != primaryIndex) actions[i],
+      ];
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < secondary.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: buildAction(secondary[i], primary: false)),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          buildAction(actions[primaryIndex], primary: true),
+        ],
+      );
+    }
     return Row(
       children: [
         for (var i = 0; i < actions.length; i++) ...[
           if (i > 0) const SizedBox(width: 12),
           Expanded(
-            child: switch (actions[i]) {
-              final AppButton a => _HyperAction(
-                primary: hasFilled
-                    ? a.style == M3EButtonStyle.filled
-                    : actions.length > 1 && i == actions.length - 1,
-                onTap: a.enabled ? a.onPressed : null,
-                child: a.content(),
-              ),
-              final other => Center(child: other),
-            },
+            child: buildAction(
+              actions[i],
+              primary: hasFilled
+                  ? actions[i] is AppButton &&
+                        (actions[i] as AppButton).style == M3EButtonStyle.filled
+                  : actions.length > 1 && i == actions.length - 1,
+            ),
           ),
         ],
       ],

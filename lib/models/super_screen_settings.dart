@@ -14,6 +14,28 @@ enum SuperScreenTextColor { white, cover, accent }
 
 enum SuperScreenWeight { regular, bold }
 
+/// Font family used for Super Screen lyrics (all bundled with Persian + Latin support).
+enum SuperScreenFont {
+  vazirmatn,
+  ibmPlex,
+  lalezar,
+  amiri,
+  gulzar;
+
+  String get fontFamily => switch (this) {
+    SuperScreenFont.vazirmatn => 'Vazirmatn',
+    SuperScreenFont.ibmPlex => 'IBMPlexSansArabic',
+    SuperScreenFont.lalezar => 'Lalezar',
+    SuperScreenFont.amiri => 'Amiri',
+    SuperScreenFont.gulzar => 'Gulzar',
+  };
+
+  List<String> get fallbackFamilies => switch (this) {
+    SuperScreenFont.vazirmatn => const ['MiSans'],
+    _ => const ['Vazirmatn', 'MiSans'],
+  };
+}
+
 /// How one line replaces the previous one.
 enum SuperScreenAnimation { slide, scale, fade, none }
 
@@ -40,6 +62,7 @@ class SuperScreenSettings {
 
   /// Percent of the size that fits the screen best.
   final int fontScale;
+  final SuperScreenFont font;
   final SuperScreenWeight weight;
   final SuperScreenAlign align;
   final SuperScreenTextColor textColor;
@@ -84,6 +107,7 @@ class SuperScreenSettings {
     this.showProgress = false,
     this.showClock = false,
     this.fontScale = 100,
+    this.font = SuperScreenFont.vazirmatn,
     this.weight = SuperScreenWeight.bold,
     this.align = SuperScreenAlign.center,
     this.textColor = SuperScreenTextColor.white,
@@ -131,6 +155,7 @@ class SuperScreenSettings {
     bool? showProgress,
     bool? showClock,
     int? fontScale,
+    SuperScreenFont? font,
     SuperScreenWeight? weight,
     SuperScreenAlign? align,
     SuperScreenTextColor? textColor,
@@ -155,6 +180,7 @@ class SuperScreenSettings {
     showProgress: showProgress ?? this.showProgress,
     showClock: showClock ?? this.showClock,
     fontScale: fontScale ?? this.fontScale,
+    font: font ?? this.font,
     weight: weight ?? this.weight,
     align: align ?? this.align,
     textColor: textColor ?? this.textColor,
@@ -181,6 +207,7 @@ class SuperScreenSettings {
     'showProgress': showProgress,
     'showClock': showClock,
     'fontScale': fontScale,
+    'font': font.name,
     'weight': weight.name,
     'align': align.name,
     'textColor': textColor.name,
@@ -222,6 +249,7 @@ class SuperScreenSettings {
       showProgress: flag('showProgress', d.showProgress),
       showClock: flag('showClock', d.showClock),
       fontScale: number('fontScale', d.fontScale, minFontScale, maxFontScale),
+      font: pick(SuperScreenFont.values, 'font', d.font),
       weight: pick(SuperScreenWeight.values, 'weight', d.weight),
       align: pick(SuperScreenAlign.values, 'align', d.align),
       textColor: pick(SuperScreenTextColor.values, 'textColor', d.textColor),
@@ -259,6 +287,7 @@ class SuperScreenSettings {
       other.showProgress == showProgress &&
       other.showClock == showClock &&
       other.fontScale == fontScale &&
+      other.font == font &&
       other.weight == weight &&
       other.align == align &&
       other.textColor == textColor &&
@@ -287,6 +316,7 @@ class SuperScreenSettings {
       showClock,
     ),
     fontScale,
+    font,
     weight,
     align,
     textColor,

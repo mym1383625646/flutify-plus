@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 
 import '../../../models/lyrics.dart';
 import '../../../models/lyrics_particles.dart';
+import '../../../services/lyrics/lyric_card_exporter.dart'
+    show containsRtlCharacters;
 import '../lyrics_particles/glyph_points.dart';
 import '../lyrics_particles/particle_pace.dart';
 import '../lyrics_particles/particle_painter.dart';
@@ -214,7 +216,9 @@ class SuperLineText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final direction = Directionality.of(context);
+    final direction = containsRtlCharacters(text)
+        ? TextDirection.rtl
+        : Directionality.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final box = constraints.biggest;

@@ -34,6 +34,10 @@ Flutify 不打包、不修改该浏览器，其许可证归 Google / 各发行�
 |---|---|---|
 | MiSans 字体（小米） | `assets/fonts/MiSans/` | 《MiSans 字体知识产权许可协议》：可免费用于个人与商业用途（含嵌入软件分发）；不得改编、二次开发或单独出售字体。版权归小米所有，以 <https://hyperos.mi.com/font/> 为准 |
 | Vazirmatn（波斯语 / 阿拉伯语字体） | `assets/fonts/Vazirmatn/` | SIL Open Font License 1.1，<https://github.com/rastikerdar/vazirmatn> |
+| IBM Plex Sans Arabic | `assets/fonts/IBMPlexSansArabic/` | SIL Open Font License 1.1，<https://github.com/IBM/plex> |
+| Lalezar | `assets/fonts/Lalezar/` | SIL Open Font License 1.1，<https://github.com/BornaIz/Lalezar> |
+| Amiri | `assets/fonts/Amiri/` | SIL Open Font License 1.1，<https://github.com/aliftype/amiri> |
+| Gulzar (Nasta'liq) | `assets/fonts/Gulzar/` | SIL Open Font License 1.1，<https://github.com/googlefonts/gulzar> |
 | hls.js | `assets/js/hls.min.js` | Apache License 2.0，<https://github.com/video-dev/hls.js> |
 
 ## 改写自其他项目的代码

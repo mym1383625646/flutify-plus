@@ -1683,5 +1683,14 @@
   "settingsAudioQualitySubtitle": "Automatically uses the highest bitrate your Spotify account allows",
   "audioQualityVeryHigh": "Very High (up to 320 kbps)",
   "audioQualityHigh": "High (160 kbps)",
-  "audioQualityNormal": "Normal (96 kbps · Data saver)"
+  "audioQualityNormal": "Normal (96 kbps · Data saver)",
+  "lyricCardStylePoster": "Poster",
+  "lyricCardStyleVinyl": "Vinyl",
+  "lyricCardStyleMinimal": "Minimal",
+  "superScreenFont": "Lyrics font",
+  "superScreenFontVazirmatn": "Vazirmatn (Default)",
+  "superScreenFontIbmPlex": "IBM Plex",
+  "superScreenFontLalezar": "Lalezar",
+  "superScreenFontAmiri": "Amiri (Serif)",
+  "superScreenFontGulzar": "Gulzar (Nasta'liq)"
 }

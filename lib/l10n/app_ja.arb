@@ -1683,5 +1683,14 @@
   "settingsAudioQualitySubtitle": "Spotify アカウントで利用できる最高ビットレートを自動選択します",
   "audioQualityVeryHigh": "最高（最大 320 kbps）",
   "audioQualityHigh": "高（160 kbps）",
-  "audioQualityNormal": "標準（96 kbps · 節約）"
+  "audioQualityNormal": "標準（96 kbps · 節約）",
+  "lyricCardStylePoster": "ポスター",
+  "lyricCardStyleVinyl": "レコード",
+  "lyricCardStyleMinimal": "ミニマル",
+  "superScreenFont": "歌詞フォント",
+  "superScreenFontVazirmatn": "Vazirmatn（標準）",
+  "superScreenFontIbmPlex": "IBM Plex",
+  "superScreenFontLalezar": "Lalezar",
+  "superScreenFontAmiri": "Amiri（セリフ）",
+  "superScreenFontGulzar": "Gulzar（ペルシャ体）"
 }

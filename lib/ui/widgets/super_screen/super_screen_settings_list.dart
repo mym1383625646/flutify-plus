@@ -9,6 +9,7 @@ import '../../../providers/preferences_provider.dart';
 import '../../../services/super_screen/super_screen_channel.dart';
 import '../../../services/super_screen/super_screen_controls.dart';
 import '../../screens/settings/widgets/lyrics_particles_tile.dart';
+import '../../screens/settings/widgets/settings_menu_field.dart';
 import '../../screens/settings/widgets/settings_section.dart';
 import '../../screens/settings/widgets/settings_segmented.dart';
 import '../../screens/settings/widgets/settings_slider_tile.dart';
@@ -105,6 +106,37 @@ class SuperScreenSettingsList extends StatelessWidget {
         SettingsSection(
           title: '',
           children: [
+            SettingsTile(
+              title: l10n.superScreenFont,
+              below: SettingsMenuField<SuperScreenFont>(
+                semanticLabel: l10n.superScreenFont,
+                icon: Icons.font_download_rounded,
+                value: settings.font,
+                options: [
+                  SettingsMenuOption(
+                    value: SuperScreenFont.vazirmatn,
+                    label: l10n.superScreenFontVazirmatn,
+                  ),
+                  SettingsMenuOption(
+                    value: SuperScreenFont.ibmPlex,
+                    label: l10n.superScreenFontIbmPlex,
+                  ),
+                  SettingsMenuOption(
+                    value: SuperScreenFont.lalezar,
+                    label: l10n.superScreenFontLalezar,
+                  ),
+                  SettingsMenuOption(
+                    value: SuperScreenFont.amiri,
+                    label: l10n.superScreenFontAmiri,
+                  ),
+                  SettingsMenuOption(
+                    value: SuperScreenFont.gulzar,
+                    label: l10n.superScreenFontGulzar,
+                  ),
+                ],
+                onChanged: (v) => update((s) => s.copyWith(font: v)),
+              ),
+            ),
             SettingsSliderTile(
               title: l10n.superScreenFontScale,
               value: settings.fontScale.toDouble(),

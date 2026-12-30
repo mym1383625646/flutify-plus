@@ -2797,5 +2797,14 @@
   "settingsAudioQualitySubtitle": "自动使用当前 Spotify 账号允许的最高码率",
   "audioQualityVeryHigh": "极高（最高 320 kbps）",
   "audioQualityHigh": "高（160 kbps）",
-  "audioQualityNormal": "标准（96 kbps · 省流量）"
+  "audioQualityNormal": "标准（96 kbps · 省流量）",
+  "lyricCardStylePoster": "海报",
+  "lyricCardStyleVinyl": "黑胶",
+  "lyricCardStyleMinimal": "极简",
+  "superScreenFont": "歌词字体",
+  "superScreenFontVazirmatn": "Vazirmatn（默认）",
+  "superScreenFontIbmPlex": "IBM Plex",
+  "superScreenFontLalezar": "Lalezar",
+  "superScreenFontAmiri": "Amiri（衬线）",
+  "superScreenFontGulzar": "Gulzar（波斯体）"
 }

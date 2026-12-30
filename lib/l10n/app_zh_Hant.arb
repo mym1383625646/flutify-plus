@@ -1967,5 +1967,14 @@
   "settingsAudioQualitySubtitle": "自動使用目前 Spotify 帳戶允許的最高位元率",
   "audioQualityVeryHigh": "極高（最高 320 kbps）",
   "audioQualityHigh": "高（160 kbps）",
-  "audioQualityNormal": "標準（96 kbps · 省流量）"
+  "audioQualityNormal": "標準（96 kbps · 省流量）",
+  "lyricCardStylePoster": "海報",
+  "lyricCardStyleVinyl": "黑膠",
+  "lyricCardStyleMinimal": "極簡",
+  "superScreenFont": "歌詞字體",
+  "superScreenFontVazirmatn": "Vazirmatn（預設）",
+  "superScreenFontIbmPlex": "IBM Plex",
+  "superScreenFontLalezar": "Lalezar",
+  "superScreenFontAmiri": "Amiri（襯線）",
+  "superScreenFontGulzar": "Gulzar（波斯體）"
 }

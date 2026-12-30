@@ -81,7 +81,7 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
 
       - name: Run unit tests
-        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart test/telegram_sender_test.dart test/phase3_and_fixes_test.dart test/playplay_offline_diagnostics_test.dart test/onboarding_plus_test.dart test/audio_quality_test.dart
+        run: flutter test test/audio_service_media_controls_test.dart test/offline_audio_store_test.dart test/login_screen_test.dart test/ui/web_login_caption_test.dart test/ui/android_floating_bar_test.dart test/updates/update_service_test.dart test/updates/update_version_test.dart test/updates/update_channel_test.dart test/playlist_tools_test.dart test/phase2_features_test.dart test/telegram_sender_test.dart test/phase3_and_fixes_test.dart test/playplay_offline_diagnostics_test.dart test/onboarding_plus_test.dart test/audio_quality_test.dart test/ui_polish_and_fonts_test.dart
 
       - name: Configure release signing key
         env:
