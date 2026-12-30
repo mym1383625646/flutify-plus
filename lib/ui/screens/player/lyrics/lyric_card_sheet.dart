@@ -86,7 +86,7 @@ class LyricCardSheet extends StatefulWidget {
 }
 
 class _LyricCardSheetState extends State<LyricCardSheet> {
-  static const int _maxSelectedLines = 12;
+  static const int _maxSelectedLines = 20;
   static const double _estimatedRowHeight = 48.0;
 
   final GlobalKey _cardKey = GlobalKey();
@@ -1028,7 +1028,9 @@ class _LyricCardPreview extends StatelessWidget {
               style: TextStyle(
                 color: color,
                 fontSize: fontSize ??
-                    (lines.length >= 9
+                    (lines.length >= 14
+                        ? 12.5
+                        : lines.length >= 9
                         ? 14.0
                         : lines.length >= 6
                         ? 15.5

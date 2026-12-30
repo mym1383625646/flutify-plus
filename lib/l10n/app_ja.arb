@@ -1602,7 +1602,7 @@
   "statsHoursMinutes": "{hours}時間 {minutes}分",
   "lyricCardShare": "歌詞カードを共有",
   "lyricCardTitle": "歌詞カード",
-  "lyricCardSelectHint": "1〜12行の歌詞を選択",
+  "lyricCardSelectHint": "1〜20行の歌詞を選択",
   "lyricCardStyleGlass": "ガラス",
   "lyricCardStyleDynamic": "ダイナミック",
   "lyricCardStyleDark": "ダーク",

@@ -147,7 +147,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('LyricCardSheet supports up to 12 lines in Card and Story without overflow', (
+  testWidgets('LyricCardSheet supports up to 20 lines in Card and Story without overflow', (
     tester,
   ) async {
     ArtworkPalette.enabled = false;
@@ -158,15 +158,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     const track = SpotifyTrack(
-      id: 'trk_story_12',
+      id: 'trk_story_20',
       name: 'Long Verse',
-      uri: 'spotify:track:trk_story_12',
+      uri: 'spotify:track:trk_story_20',
       durationMs: 240000,
     );
     final lines = [
-      for (var i = 0; i < 12; i++)
+      for (var i = 0; i < 20; i++)
         LyricLine(
-          startTimeMs: 10000 + i * 3500,
+          startTimeMs: 10000 + i * 2500,
           words: 'Line ${i + 1} lyric text for extended story',
         ),
     ];
@@ -183,9 +183,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // First 3 lines are auto-selected; select lines 4..12.
+    // First 3 lines are auto-selected; select lines 4..20.
     final listFinder = find.byType(ListView).last;
-    for (var i = 3; i < 12; i++) {
+    for (var i = 3; i < 20; i++) {
       final row = find.text('Line ${i + 1} lyric text for extended story');
       await tester.scrollUntilVisible(
         row,
@@ -203,7 +203,7 @@ void main() {
     await tester.tap(find.text('Story 9:16'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('12 lines'), findsOneWidget);
+    expect(find.textContaining('20 lines'), findsOneWidget);
     expect(find.text('• • •'), findsOneWidget);
   });
 }
