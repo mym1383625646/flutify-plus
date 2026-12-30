@@ -1976,5 +1976,20 @@
   "superScreenFontIbmPlex": "IBM Plex",
   "superScreenFontLalezar": "Lalezar",
   "superScreenFontAmiri": "Amiri（襯線）",
-  "superScreenFontGulzar": "Gulzar（波斯體）"
+  "superScreenFontGulzar": "Gulzar（波斯體）",
+  "lyricCardModeCard": "卡片",
+  "lyricCardModeStory": "限時動態 9:16",
+  "lyricCardStoryAudioToggle": "包含音訊",
+  "lyricCardStoryAudioSynced": "同步音訊",
+  "lyricCardStoryAudioPreview": "試聽音訊",
+  "lyricCardStoryAudioSilent": "僅影片",
+  "lyricCardStoryDuration": "{seconds}秒 · {count}行",
+  "lyricCardStoryHint": "直式 9:16 MP4，可直接發佈至 Instagram 限時動態。",
+  "lyricCardShareInstagramStory": "Instagram 限時動態",
+  "lyricCardShareVideo": "分享影片",
+  "lyricCardSaveStoryPng": "儲存直式 PNG",
+  "lyricCardStoryPreparingAudio": "正在準備音訊片段…",
+  "lyricCardStoryRendering": "正在算圖限時動態影片…",
+  "lyricCardStoryInstagramFallback": "未偵測到 Instagram，已開啟分享選單。",
+  "lyricCardStoryFailed": "產生限時動態影片失敗，請重試。"
 }

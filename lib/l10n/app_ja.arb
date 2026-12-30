@@ -1692,5 +1692,20 @@
   "superScreenFontIbmPlex": "IBM Plex",
   "superScreenFontLalezar": "Lalezar",
   "superScreenFontAmiri": "Amiri（セリフ）",
-  "superScreenFontGulzar": "Gulzar（ペルシャ体）"
+  "superScreenFontGulzar": "Gulzar（ペルシャ体）",
+  "lyricCardModeCard": "カード",
+  "lyricCardModeStory": "ストーリー 9:16",
+  "lyricCardStoryAudioToggle": "音声を含める",
+  "lyricCardStoryAudioSynced": "同期音声",
+  "lyricCardStoryAudioPreview": "プレビュー音声",
+  "lyricCardStoryAudioSilent": "動画のみ",
+  "lyricCardStoryDuration": "{seconds}秒 · {count}行",
+  "lyricCardStoryHint": "Instagram ストーリー向けの縦型 9:16 MP4。",
+  "lyricCardShareInstagramStory": "Instagram ストーリー",
+  "lyricCardShareVideo": "動画を共有",
+  "lyricCardSaveStoryPng": "縦型 PNG を保存",
+  "lyricCardStoryPreparingAudio": "音声クリップを準備中…",
+  "lyricCardStoryRendering": "ストーリー動画を書き出し中…",
+  "lyricCardStoryInstagramFallback": "Instagram が見つからないため共有メニューを開きました。",
+  "lyricCardStoryFailed": "ストーリー動画の作成に失敗しました。再試行してください。"
 }

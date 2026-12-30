@@ -2806,5 +2806,20 @@
   "superScreenFontIbmPlex": "IBM Plex",
   "superScreenFontLalezar": "Lalezar",
   "superScreenFontAmiri": "Amiri（衬线）",
-  "superScreenFontGulzar": "Gulzar（波斯体）"
+  "superScreenFontGulzar": "Gulzar（波斯体）",
+  "lyricCardModeCard": "卡片",
+  "lyricCardModeStory": "快拍 9:16",
+  "lyricCardStoryAudioToggle": "包含音频",
+  "lyricCardStoryAudioSynced": "同步音频",
+  "lyricCardStoryAudioPreview": "试听音频",
+  "lyricCardStoryAudioSilent": "仅视频",
+  "lyricCardStoryDuration": "{seconds}秒 · {count}行",
+  "lyricCardStoryHint": "竖屏 9:16 MP4，可直接发布到 Instagram 快拍。",
+  "lyricCardShareInstagramStory": "Instagram 快拍",
+  "lyricCardShareVideo": "分享视频",
+  "lyricCardSaveStoryPng": "保存竖屏 PNG",
+  "lyricCardStoryPreparingAudio": "正在准备音频片段…",
+  "lyricCardStoryRendering": "正在渲染快拍视频…",
+  "lyricCardStoryInstagramFallback": "未检测到 Instagram，已打开分享菜单。",
+  "lyricCardStoryFailed": "生成快拍视频失败，请重试。"
 }

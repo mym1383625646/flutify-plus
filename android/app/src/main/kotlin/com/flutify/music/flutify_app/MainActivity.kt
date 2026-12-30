@@ -88,6 +88,7 @@ class MainActivity : AudioServiceActivity() {
         NativeDrmPlugin.register(flutterEngine, this)
         UpdatePlugin.register(flutterEngine, this)
         SharePlugin.register(flutterEngine, this)
+        StoryVideoPlugin.register(flutterEngine, this)
         // Lyrics outside the app: Flyme status bar lyrics, Bluetooth (car)
         // media info replaced with lyrics
         LyricBridgePlugin.register(flutterEngine, this)

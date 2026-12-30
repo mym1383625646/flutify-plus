@@ -1692,5 +1692,30 @@
   "superScreenFontIbmPlex": "IBM Plex",
   "superScreenFontLalezar": "Lalezar",
   "superScreenFontAmiri": "Amiri (Serif)",
-  "superScreenFontGulzar": "Gulzar (Nasta'liq)"
+  "superScreenFontGulzar": "Gulzar (Nasta'liq)",
+  "lyricCardModeCard": "Card",
+  "lyricCardModeStory": "Story 9:16",
+  "lyricCardStoryAudioToggle": "Include audio",
+  "lyricCardStoryAudioSynced": "Synced audio",
+  "lyricCardStoryAudioPreview": "Preview audio",
+  "lyricCardStoryAudioSilent": "Video only",
+  "lyricCardStoryDuration": "{seconds}s · {count} lines",
+  "@lyricCardStoryDuration": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricCardStoryHint": "Vertical 9:16 MP4 ready for Instagram Story.",
+  "lyricCardShareInstagramStory": "Instagram Story",
+  "lyricCardShareVideo": "Share video",
+  "lyricCardSaveStoryPng": "Save Story PNG",
+  "lyricCardStoryPreparingAudio": "Preparing audio clip…",
+  "lyricCardStoryRendering": "Rendering Story video…",
+  "lyricCardStoryInstagramFallback": "Instagram not found — opened share sheet.",
+  "lyricCardStoryFailed": "Couldn't create Story video. Try again."
 }

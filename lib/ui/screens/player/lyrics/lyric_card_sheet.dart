@@ -13,10 +13,12 @@ import '../../../../models/lyrics.dart';
 import '../../../../models/lyrics_query.dart';
 import '../../../../models/share_target.dart';
 import '../../../../models/track.dart';
+import '../../../../providers/downloads_provider.dart';
 import '../../../../providers/playback_provider.dart';
 import '../../../../providers/preferences_provider.dart';
 import '../../../../providers/spotify_provider.dart';
 import '../../../../services/lyrics/lyric_card_exporter.dart';
+import '../../../../services/lyrics/story_video_exporter.dart';
 import '../../../../theme/flutify_tokens.dart';
 import '../../../../theme/md3e_typography.dart';
 import '../../../widgets/app_button.dart';
@@ -25,6 +27,8 @@ import '../../../widgets/cover_image.dart';
 import '../../../widgets/filter_pill.dart';
 import '../../../widgets/toast/app_toast.dart';
 import '../../../widgets/track_actions/telegram_send_action.dart';
+
+enum LyricCardFormat { card, story }
 
 enum LyricCardStyle {
   hyperGlass,
@@ -86,12 +90,17 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
   static const double _estimatedRowHeight = 48.0;
 
   final GlobalKey _cardKey = GlobalKey();
+  final GlobalKey _storyKey = GlobalKey();
   final ScrollController _listController = ScrollController();
+  LyricCardFormat _format = LyricCardFormat.card;
   LyricCardStyle _style = LyricCardStyle.hyperGlass;
   List<LyricLine> _lines = const [];
   final Set<int> _selectedIndices = {};
   int _activeLineIndex = 0;
   bool _hasSyncedActiveLine = false;
+  bool _includeAudio = true;
+  int? _captureActiveLineIdx;
+  String? _exportStatusText;
   Color? _coverColor;
   bool _loading = false;
   bool _exporting = false;
@@ -140,6 +149,39 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     } on ProviderNotFoundException {
       return null;
     }
+  }
+
+  DownloadsProvider? _readDownloads() {
+    try {
+      return context.read<DownloadsProvider?>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  DownloadsProvider? _watchDownloads() {
+    try {
+      return context.watch<DownloadsProvider?>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  StoryClipPlan get _storyPlan => StoryClipPlan.compute(
+    allLines: _lines,
+    selectedIndices: _selectedIndices,
+    trackDurationMs: widget.track.durationMs,
+  );
+
+  String _audioBadgeLabel(AppLocalizations l10n, DownloadsProvider? downloads) {
+    if (!_includeAudio) return l10n.lyricCardStoryAudioSilent;
+    if (downloads != null &&
+        (downloads.store.hasOfflineAudio(widget.track.id) ||
+            (downloads.playPlaySource?.desktopAuth.hasDesktopCredentials ??
+                false))) {
+      return l10n.lyricCardStoryAudioSynced;
+    }
+    return l10n.lyricCardStoryAudioPreview;
   }
 
   int _resolveStartIndex(List<LyricLine> cleaned) {
@@ -273,6 +315,150 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     }
   }
 
+  Future<void> _exportStoryPngDesktop() async {
+    if (_exporting || _selectedTexts.isEmpty) return;
+    setState(() {
+      _exporting = true;
+      _exportStatusText = context.l10n.lyricCardStoryRendering;
+    });
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final png = await captureWidgetPng(_storyKey, pixelRatio: 2.0);
+      if (png == null) throw StateError('Failed to render story image');
+      final fileName = lyricCardFileName('${widget.track.name}_story');
+      final result = await exportLyricCardPng(
+        png,
+        suggestedFileName: fileName,
+        shareText: '${widget.track.name} — ${widget.track.artistNames}',
+      );
+      if (!mounted) return;
+      if (result != null && result != 'shared') {
+        AppToast.show(
+          context,
+          context.l10n.lyricCardSaved,
+          icon: Icons.check_circle_outline_rounded,
+          tone: ToastTone.success,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          context.l10n.lyricCardStoryFailed,
+          icon: Icons.error_outline_rounded,
+          tone: ToastTone.error,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _exporting = false;
+          _exportStatusText = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _exportStoryVideo({required bool instagramStory}) async {
+    if (_exporting || _selectedTexts.isEmpty) return;
+    final l10n = context.l10n;
+    final plan = _storyPlan;
+    final downloads = _readDownloads();
+    final palette = _CardPalette.fromCover(_coverColor);
+    final frameEntries = <({File file, int startMs, int endMs})>[];
+
+    setState(() {
+      _exporting = true;
+      _exportStatusText = _includeAudio
+          ? l10n.lyricCardStoryPreparingAudio
+          : l10n.lyricCardStoryRendering;
+    });
+
+    try {
+      final audio = await resolveStoryAudio(
+        track: widget.track,
+        plan: plan,
+        downloads: downloads,
+        includeAudio: _includeAudio,
+      );
+
+      if (!mounted) return;
+      setState(() => _exportStatusText = l10n.lyricCardStoryRendering);
+
+      final shareDir = await ensureShareCacheDir();
+      final stamp = DateTime.now().microsecondsSinceEpoch;
+      for (var k = 0; k < plan.segments.length; k++) {
+        if (!mounted) return;
+        setState(() => _captureActiveLineIdx = k);
+        await WidgetsBinding.instance.endOfFrame;
+        final png = await captureWidgetPng(_storyKey, pixelRatio: 2.0);
+        if (png == null) {
+          throw StateError('Failed to capture story frame $k');
+        }
+        final frameFile = File(
+          '${shareDir.path}${Platform.pathSeparator}story_frame_${stamp}_$k.png',
+        );
+        await frameFile.writeAsBytes(png, flush: true);
+        final seg = plan.segments[k];
+        frameEntries.add((
+          file: frameFile,
+          startMs: seg.startMs,
+          endMs: seg.endMs,
+        ));
+      }
+
+      if (mounted) {
+        setState(() => _captureActiveLineIdx = null);
+      }
+
+      final rendered = await renderStoryVideoNative(
+        frames: frameEntries,
+        durationMs: plan.durationMs,
+        accentColor: palette.accent.toARGB32(),
+        outputFileName: storyVideoFileName(widget.track.name),
+        audioFile: audio.file,
+        audioStartMs: audio.audioStartMs,
+        audioEndMs: audio.audioEndMs,
+      );
+
+      if (!mounted) return;
+      if (instagramStory) {
+        final target = await shareToInstagramStoryAndroid(rendered.path);
+        if (!mounted) return;
+        if (target == 'chooser') {
+          AppToast.show(context, l10n.lyricCardStoryInstagramFallback);
+        }
+      } else {
+        await shareStoryVideoAndroid(
+          rendered.path,
+          text: '${widget.track.name} — ${widget.track.artistNames}',
+        );
+      }
+    } catch (_) {
+      for (final f in frameEntries) {
+        try {
+          if (await f.file.exists()) await f.file.delete();
+        } catch (_) {}
+      }
+      if (mounted) {
+        AppToast.show(
+          context,
+          l10n.lyricCardStoryFailed,
+          icon: Icons.error_outline_rounded,
+          tone: ToastTone.error,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _captureActiveLineIdx = null;
+          _exporting = false;
+          _exportStatusText = null;
+        });
+      }
+    }
+  }
+
   Future<void> _sendToTelegram() async {
     if (_sendingTelegram || _exporting || _selectedTexts.isEmpty) return;
     setState(() => _sendingTelegram = true);
@@ -316,13 +502,19 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     final telegramConfigured =
         (prefsProvider?.prefs.telegramTarget.trim() ?? '').isNotEmpty &&
         ShareTarget.track(widget.track).isShareable;
+    final downloads = _watchDownloads();
+    final isStory = _format == LyricCardFormat.story;
+    final storyPlan = isStory ? _storyPlan : null;
+    final storySeconds = storyPlan == null
+        ? 0
+        : (storyPlan.durationMs / 1000).round().clamp(1, 30);
 
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.88,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 8, 8),
+            padding: const EdgeInsets.fromLTRB(20, 4, 8, 6),
             child: Row(
               children: [
                 Expanded(
@@ -357,17 +549,146 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
             )
           else ...[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: RepaintBoundary(
-                key: _cardKey,
-                child: _LyricCardPreview(
-                  track: widget.track,
-                  lines: _selectedTexts,
-                  style: _style,
-                  coverColor: _coverColor,
-                ),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Row(
+                children: [
+                  FilterPill(
+                    label: l10n.lyricCardModeCard,
+                    isSelected: !isStory,
+                    onTap: _exporting
+                        ? () {}
+                        : () => setState(() => _format = LyricCardFormat.card),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterPill(
+                    label: l10n.lyricCardModeStory,
+                    isSelected: isStory,
+                    onTap: _exporting
+                        ? () {}
+                        : () => setState(() => _format = LyricCardFormat.story),
+                  ),
+                ],
               ),
             ),
+            if (!isStory)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: RepaintBoundary(
+                  key: _cardKey,
+                  child: _LyricCardPreview(
+                    track: widget.track,
+                    lines: _selectedTexts,
+                    style: _style,
+                    coverColor: _coverColor,
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      height: 220,
+                      child: AspectRatio(
+                        aspectRatio: 9 / 16,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            child: SizedBox(
+                              width: 360,
+                              height: 640,
+                              child: RepaintBoundary(
+                                key: _storyKey,
+                                child: _StoryCardCanvas(
+                                  track: widget.track,
+                                  lines: _selectedTexts,
+                                  style: _style,
+                                  coverColor: _coverColor,
+                                  activeLineIndex: _captureActiveLineIdx,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              l10n.lyricCardStoryDuration(
+                                storySeconds,
+                                _selectedTexts.length,
+                              ),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: tokens.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (isAndroid) ...[
+                            Row(
+                              children: [
+                                Icon(
+                                  _includeAudio
+                                      ? Icons.graphic_eq_rounded
+                                      : Icons.volume_off_rounded,
+                                  size: 16,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _audioBadgeLabel(l10n, downloads),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            FilterPill(
+                              label: l10n.lyricCardStoryAudioToggle,
+                              isSelected: _includeAudio,
+                              onTap: _exporting
+                                  ? () {}
+                                  : () => setState(
+                                      () => _includeAudio = !_includeAudio,
+                                    ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          Text(
+                            l10n.lyricCardStoryHint,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 12),
             SizedBox(
               height: 36,
@@ -480,47 +801,130 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                 20,
                 MediaQuery.paddingOf(context).bottom + 14,
               ),
-              child: Row(
-                children: [
-                  if (telegramConfigured) ...[
-                    Expanded(
-                      child: AppButton.outlined(
-                        onPressed: _sendingTelegram || _exporting
-                            ? null
-                            : () => unawaited(_sendToTelegram()),
-                        child: _sendingTelegram
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+              child: isStory
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_exporting && _exportStatusText != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 ),
-                              )
-                            : Text(l10n.lyricCardSendTelegram),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: AppButton.filled(
-                      onPressed: _exporting || _sendingTelegram
-                          ? null
-                          : () => unawaited(_export()),
-                      child: _exporting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              isAndroid
-                                  ? l10n.lyricCardExportAndroid
-                                  : l10n.lyricCardExportDesktop,
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    _exportStatusText!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
+                          ),
+                        if (isAndroid)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: AppButton.outlined(
+                                  onPressed: _exporting || _sendingTelegram
+                                      ? null
+                                      : () => unawaited(
+                                          _exportStoryVideo(
+                                            instagramStory: false,
+                                          ),
+                                        ),
+                                  child: Text(
+                                    l10n.lyricCardShareVideo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: AppButton.filled(
+                                  onPressed: _exporting || _sendingTelegram
+                                      ? null
+                                      : () => unawaited(
+                                          _exportStoryVideo(
+                                            instagramStory: true,
+                                          ),
+                                        ),
+                                  child: Text(
+                                    l10n.lyricCardShareInstagramStory,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          SizedBox(
+                            width: double.infinity,
+                            child: AppButton.filled(
+                              onPressed: _exporting
+                                  ? null
+                                  : () => unawaited(_exportStoryPngDesktop()),
+                              child: Text(l10n.lyricCardSaveStoryPng),
+                            ),
+                          ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        if (telegramConfigured) ...[
+                          Expanded(
+                            child: AppButton.outlined(
+                              onPressed: _sendingTelegram || _exporting
+                                  ? null
+                                  : () => unawaited(_sendToTelegram()),
+                              child: _sendingTelegram
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(l10n.lyricCardSendTelegram),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: AppButton.filled(
+                            onPressed: _exporting || _sendingTelegram
+                                ? null
+                                : () => unawaited(_export()),
+                            child: _exporting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(
+                                    isAndroid
+                                        ? l10n.lyricCardExportAndroid
+                                        : l10n.lyricCardExportDesktop,
+                                  ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
             ),
           ],
         ],
@@ -1068,6 +1472,427 @@ class _LyricCardPreview extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _StoryCardCanvas extends StatelessWidget {
+  final SpotifyTrack track;
+  final List<String> lines;
+  final LyricCardStyle style;
+  final Color? coverColor;
+  final int? activeLineIndex;
+
+  const _StoryCardCanvas({
+    required this.track,
+    required this.lines,
+    required this.style,
+    required this.coverColor,
+    this.activeLineIndex,
+  });
+
+  Widget _storyLyricsBlock({
+    required Color activeColor,
+    required Color inactiveColor,
+    required Color highlightBg,
+    required bool rtl,
+  }) {
+    final fontSize = lines.length >= 5
+        ? 21.0
+        : lines.length >= 4
+        ? 23.0
+        : 26.0;
+    return Directionality(
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < lines.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Builder(
+                builder: (_) {
+                  final hasFocus = activeLineIndex != null;
+                  final isHighlighted = hasFocus
+                      ? i == activeLineIndex
+                      : true;
+                  return Container(
+                    padding: hasFocus && isHighlighted
+                        ? const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          )
+                        : EdgeInsets.zero,
+                    decoration: hasFocus && isHighlighted
+                        ? BoxDecoration(
+                            color: highlightBg,
+                            borderRadius: BorderRadius.circular(12),
+                          )
+                        : null,
+                    child: Text(
+                      lines[i],
+                      textAlign: rtl ? TextAlign.right : TextAlign.left,
+                      style: TextStyle(
+                        color: isHighlighted ? activeColor : inactiveColor,
+                        fontSize: isHighlighted ? fontSize : fontSize - 2,
+                        height: 1.4,
+                        fontWeight: isHighlighted
+                            ? FontWeight.w800
+                            : FontWeight.w500,
+                        fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _storyHeader({
+    required Color fgColor,
+    required Color subColor,
+    required Color accentColor,
+  }) {
+    if (style == LyricCardStyle.vinylStudio) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 152,
+            height: 102,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.centerLeft,
+              children: [
+                Positioned(
+                  left: 52,
+                  child: SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: CustomPaint(
+                      painter: _VinylDiscPainter(labelColor: accentColor),
+                    ),
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.5),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: CoverImage(
+                    url: track.coverUrl,
+                    size: 98,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            track.name,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: fgColor,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            track.artistNames,
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: subColor,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.3),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: CoverImage(
+            url: track.coverUrl,
+            size: style == LyricCardStyle.editorialPoster ? 72 : 60,
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                track.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fgColor,
+                  fontSize: style == LyricCardStyle.editorialPoster ? 19 : 17.5,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                  fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                track.artistNames,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: subColor,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _storyFooter(Color color) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Icon(Icons.music_note_rounded, size: 15, color: color),
+      const SizedBox(width: 5),
+      Text(
+        'Flutify+',
+        style: TextStyle(
+          color: color,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = _CardPalette.fromCover(coverColor);
+    final rtl = containsRtlCharacters(lines.join('\n'));
+    final isPaper = style == LyricCardStyle.minimalPaper;
+    final fg = isPaper ? const Color(0xFF18181C) : Colors.white;
+    final sub = isPaper
+        ? const Color(0xFF5A5C66)
+        : (style == LyricCardStyle.editorialPoster
+              ? palette.accent
+              : Colors.white70);
+    final inactive = isPaper
+        ? const Color(0xFF18181C).withValues(alpha: 0.36)
+        : Colors.white.withValues(alpha: 0.42);
+    final highlightBg = isPaper
+        ? palette.midTone.withValues(alpha: 0.1)
+        : Colors.white.withValues(alpha: 0.11);
+
+    final backgroundDecoration = switch (style) {
+      LyricCardStyle.hyperGlass => BoxDecoration(color: palette.baseDark),
+      LyricCardStyle.md3eDynamic => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [palette.glow, palette.midTone, palette.baseDark],
+          stops: const [0.0, 0.45, 1.0],
+        ),
+      ),
+      LyricCardStyle.editorialPoster => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [palette.midTone, palette.baseDark],
+        ),
+      ),
+      LyricCardStyle.vinylStudio => BoxDecoration(
+        color: const Color(0xFF101115),
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.55),
+          radius: 1.15,
+          colors: [
+            palette.glow.withValues(alpha: 0.45),
+            const Color(0xFF101115),
+          ],
+        ),
+      ),
+      LyricCardStyle.minimalPaper => BoxDecoration(color: palette.paper),
+      LyricCardStyle.minimalDark => BoxDecoration(
+        color: const Color(0xFF0D0E12),
+        gradient: RadialGradient(
+          center: const Alignment(-0.7, -0.65),
+          radius: 1.25,
+          colors: [
+            palette.midTone.withValues(alpha: 0.5),
+            const Color(0xFF0D0E12),
+          ],
+        ),
+      ),
+    };
+
+    return SizedBox(
+      width: 360,
+      height: 640,
+      child: DecoratedBox(
+        decoration: backgroundDecoration,
+        child: Stack(
+          children: [
+            if (style == LyricCardStyle.hyperGlass &&
+                track.coverUrl.isNotEmpty) ...[
+              Positioned.fill(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+                  child: Transform.scale(
+                    scale: 1.3,
+                    child: CoverImage(
+                      url: track.coverUrl,
+                      size: 640,
+                      borderRadius: BorderRadius.zero,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.45),
+                        Colors.black.withValues(alpha: 0.28),
+                        Colors.black.withValues(alpha: 0.65),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (style == LyricCardStyle.md3eDynamic)
+              Positioned(
+                top: -60,
+                right: -60,
+                child: Container(
+                  width: 240,
+                  height: 240,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+              ),
+            Padding(
+              // Respect Instagram Story top & bottom safe zones.
+              padding: const EdgeInsets.fromLTRB(28, 72, 28, 76),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _storyHeader(
+                    fgColor: fg,
+                    subColor: sub,
+                    accentColor: palette.accent,
+                  ),
+                  const Spacer(),
+                  if (style == LyricCardStyle.editorialPoster) ...[
+                    Align(
+                      alignment: rtl
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Text(
+                        '“',
+                        style: TextStyle(
+                          color: palette.accent.withValues(alpha: 0.7),
+                          fontSize: 52,
+                          height: 0.65,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  if (isPaper)
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!rtl) ...[
+                            Container(
+                              width: 4,
+                              decoration: BoxDecoration(
+                                color: palette.midTone,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                          ],
+                          Expanded(
+                            child: _storyLyricsBlock(
+                              activeColor: fg,
+                              inactiveColor: inactive,
+                              highlightBg: highlightBg,
+                              rtl: rtl,
+                            ),
+                          ),
+                          if (rtl) ...[
+                            const SizedBox(width: 14),
+                            Container(
+                              width: 4,
+                              decoration: BoxDecoration(
+                                color: palette.midTone,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  else
+                    _storyLyricsBlock(
+                      activeColor: fg,
+                      inactiveColor: inactive,
+                      highlightBg: highlightBg,
+                      rtl: rtl,
+                    ),
+                  const Spacer(),
+                  _storyFooter(
+                    isPaper ? const Color(0xFF6B6D78) : Colors.white70,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _VinylDiscPainter extends CustomPainter {
