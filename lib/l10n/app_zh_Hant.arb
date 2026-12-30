@@ -1886,7 +1886,7 @@
   "statsHoursMinutes": "{hours} 小時 {minutes} 分鐘",
   "lyricCardShare": "分享歌詞卡片",
   "lyricCardTitle": "歌詞卡片",
-  "lyricCardSelectHint": "選擇 1–5 行歌詞",
+  "lyricCardSelectHint": "選擇 1–12 行歌詞",
   "lyricCardStyleGlass": "玻璃",
   "lyricCardStyleDynamic": "動態",
   "lyricCardStyleDark": "深色",

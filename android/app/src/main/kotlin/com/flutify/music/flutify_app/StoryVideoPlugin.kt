@@ -71,7 +71,7 @@ object StoryVideoPlugin {
 
                 val rawFrames = call.argument<List<Map<String, Any?>>>("frames")
                 val durationMs = (call.argument<Number>("durationMs")?.toLong() ?: 0L)
-                    .coerceIn(2_000L, 30_000L)
+                    .coerceIn(2_000L, 60_000L)
                 val rawWidth = call.argument<Number>("width")?.toInt() ?: 720
                 val rawHeight = call.argument<Number>("height")?.toInt() ?: 1280
                 val width = (rawWidth / 16 * 16).coerceAtLeast(160)

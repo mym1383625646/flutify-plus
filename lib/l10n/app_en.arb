@@ -1602,7 +1602,7 @@
   "statsHoursMinutes": "{hours}h {minutes}m",
   "lyricCardShare": "Share lyric card",
   "lyricCardTitle": "Lyric Card",
-  "lyricCardSelectHint": "Select 1–5 lyric lines",
+  "lyricCardSelectHint": "Select 1–12 lyric lines",
   "lyricCardStyleGlass": "Glass",
   "lyricCardStyleDynamic": "Dynamic",
   "lyricCardStyleDark": "Dark",

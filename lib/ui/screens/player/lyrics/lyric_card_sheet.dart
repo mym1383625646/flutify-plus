@@ -86,7 +86,7 @@ class LyricCardSheet extends StatefulWidget {
 }
 
 class _LyricCardSheetState extends State<LyricCardSheet> {
-  static const int _maxSelectedLines = 5;
+  static const int _maxSelectedLines = 12;
   static const double _estimatedRowHeight = 48.0;
 
   final GlobalKey _cardKey = GlobalKey();
@@ -507,7 +507,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     final storyPlan = isStory ? _storyPlan : null;
     final storySeconds = storyPlan == null
         ? 0
-        : (storyPlan.durationMs / 1000).round().clamp(1, 30);
+        : (storyPlan.durationMs / 1000).round().clamp(1, 60);
 
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.88,
@@ -573,13 +573,18 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
             if (!isStory)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: RepaintBoundary(
-                  key: _cardKey,
-                  child: _LyricCardPreview(
-                    track: widget.track,
-                    lines: _selectedTexts,
-                    style: _style,
-                    coverColor: _coverColor,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  child: SingleChildScrollView(
+                    child: RepaintBoundary(
+                      key: _cardKey,
+                      child: _LyricCardPreview(
+                        track: widget.track,
+                        lines: _selectedTexts,
+                        style: _style,
+                        coverColor: _coverColor,
+                      ),
+                    ),
                   ),
                 ),
               )
@@ -1022,7 +1027,14 @@ class _LyricCardPreview extends StatelessWidget {
               textAlign: align ?? (rtl ? TextAlign.right : TextAlign.left),
               style: TextStyle(
                 color: color,
-                fontSize: fontSize ?? (lines.length >= 4 ? 17 : 20),
+                fontSize: fontSize ??
+                    (lines.length >= 9
+                        ? 14.0
+                        : lines.length >= 6
+                        ? 15.5
+                        : lines.length >= 4
+                        ? 17.0
+                        : 20.0),
                 height: 1.45,
                 fontWeight: FontWeight.w700,
                 fontFamilyFallback: MD3ETypography.fontFamilyFallback,
@@ -1495,9 +1507,19 @@ class _StoryCardCanvas extends StatelessWidget {
     required Color highlightBg,
     required bool rtl,
   }) {
-    final fontSize = lines.length >= 5
+    const maxVisible = 5;
+    final hasWindow = lines.length > maxVisible;
+    final focus = activeLineIndex == null
+        ? 0
+        : activeLineIndex!.clamp(0, lines.length - 1);
+    final windowStart = hasWindow
+        ? (focus - 1).clamp(0, lines.length - maxVisible)
+        : 0;
+    final windowEnd = hasWindow ? windowStart + maxVisible : lines.length;
+    final visibleCount = windowEnd - windowStart;
+    final fontSize = visibleCount >= 5
         ? 21.0
-        : lines.length >= 4
+        : visibleCount >= 4
         ? 23.0
         : 26.0;
     return Directionality(
@@ -1506,14 +1528,14 @@ class _StoryCardCanvas extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < lines.length; i++)
+          for (var i = windowStart; i < windowEnd; i++)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Builder(
                 builder: (_) {
                   final hasFocus = activeLineIndex != null;
                   final isHighlighted = hasFocus
-                      ? i == activeLineIndex
+                      ? i == focus
                       : true;
                   return Container(
                     padding: hasFocus && isHighlighted
@@ -1543,6 +1565,20 @@ class _StoryCardCanvas extends StatelessWidget {
                     ),
                   );
                 },
+              ),
+            ),
+          if (activeLineIndex == null && windowEnd < lines.length)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '• • •',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: inactiveColor,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2,
+                ),
               ),
             ),
         ],

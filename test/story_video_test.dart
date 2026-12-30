@@ -40,7 +40,7 @@ void main() {
       }
     });
 
-    test('clamps short clips to minimum 3s and long clips to maximum 30s', () {
+    test('clamps short clips to minimum 3s and long clips to maximum 60s', () {
       final shortLines = [
         const LyricLine(startTimeMs: 1000, endTimeMs: 1800, words: 'Short'),
       ];
@@ -53,14 +53,14 @@ void main() {
 
       final longLines = [
         const LyricLine(startTimeMs: 10000, words: 'Start'),
-        const LyricLine(startTimeMs: 65000, endTimeMs: 70000, words: 'Far'),
+        const LyricLine(startTimeMs: 90000, endTimeMs: 95000, words: 'Far'),
       ];
       final longPlan = StoryClipPlan.compute(
         allLines: longLines,
         selectedIndices: {0, 1},
       );
-      expect(longPlan.durationMs, 30000);
-      expect(longPlan.segments.last.endMs, 30000);
+      expect(longPlan.durationMs, 60000);
+      expect(longPlan.segments.last.endMs, 60000);
     });
 
     test('handles unsynced lyrics with even segments', () {
@@ -145,5 +145,65 @@ void main() {
     await tester.tap(find.text('Card'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('LyricCardSheet supports up to 12 lines in Card and Story without overflow', (
+    tester,
+  ) async {
+    ArtworkPalette.enabled = false;
+    addTearDown(() => ArtworkPalette.enabled = true);
+
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const track = SpotifyTrack(
+      id: 'trk_story_12',
+      name: 'Long Verse',
+      uri: 'spotify:track:trk_story_12',
+      durationMs: 240000,
+    );
+    final lines = [
+      for (var i = 0; i < 12; i++)
+        LyricLine(
+          startTimeMs: 10000 + i * 3500,
+          words: 'Line ${i + 1} lyric text for extended story',
+        ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocale.supportedLocales,
+        localizationsDelegates: AppLocale.delegates,
+        home: Scaffold(
+          body: LyricCardSheet(track: track, initialLines: lines),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // First 3 lines are auto-selected; select lines 4..12.
+    final listFinder = find.byType(ListView).last;
+    for (var i = 3; i < 12; i++) {
+      final row = find.text('Line ${i + 1} lyric text for extended story');
+      await tester.scrollUntilVisible(
+        row,
+        60,
+        scrollable: find.descendant(
+          of: listFinder,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Story 9:16'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('12 lines'), findsOneWidget);
+    expect(find.text('• • •'), findsOneWidget);
   });
 }

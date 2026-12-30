@@ -40,7 +40,7 @@ class StoryFrameSegment {
 @immutable
 class StoryClipPlan {
   static const int minDurationMs = 3000;
-  static const int maxDurationMs = 30000;
+  static const int maxDurationMs = 60000;
 
   final List<int> selectedIndices;
   final int clipStartMs;
@@ -87,7 +87,7 @@ class StoryClipPlan {
     );
 
     if (!isSynced) {
-      final durationMs = (sorted.length * 3000).clamp(4000, 20000);
+      final durationMs = (sorted.length * 3000).clamp(4000, 40000);
       final segments = <StoryFrameSegment>[];
       for (var k = 0; k < sorted.length; k++) {
         final start = (k * durationMs) ~/ sorted.length;
