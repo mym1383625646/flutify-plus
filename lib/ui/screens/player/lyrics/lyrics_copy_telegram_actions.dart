@@ -26,7 +26,7 @@ Future<List<LyricLine>> _resolveLyricsLines(
   if (spotify == null) return const [];
   try {
     final result = await spotify.fetchLyrics(LyricsQuery.fromTrack(track));
-    return result?.lines ?? const [];
+    return result.lines;
   } catch (_) {
     return const [];
   }
