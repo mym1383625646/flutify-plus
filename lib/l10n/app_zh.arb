@@ -2814,6 +2814,16 @@
   "lyricCardStoryAudioPreview": "试听音频",
   "lyricCardStoryAudioSilent": "仅视频",
   "lyricCardStoryDuration": "{seconds}秒 · {count}行",
+  "@lyricCardStoryDuration": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "lyricCardStoryHint": "竖屏 9:16 MP4，可直接发布到 Instagram 快拍。",
   "lyricCardShareInstagramStory": "Instagram 快拍",
   "lyricCardShareVideo": "分享视频",
