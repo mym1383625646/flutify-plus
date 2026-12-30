@@ -106,8 +106,11 @@ void main() {
       uri: 'spotify:track:trk_sync_1',
       durationMs: 180000,
     );
-    await playback.playTrack(track, deferLoad: true);
-    playback.positionNotifier.value = const Duration(milliseconds: 32000);
+    await playback.playLocal(
+      track,
+      startAt: const Duration(milliseconds: 32000),
+      paused: true,
+    );
 
     final lines = [
       const LyricLine(startTimeMs: 1000, words: 'First line intro'),
