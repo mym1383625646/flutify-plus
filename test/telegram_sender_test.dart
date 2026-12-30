@@ -48,6 +48,11 @@ void main() {
       expect(formatTelegramTargetDisplay('alice'), '@alice');
       expect(formatTelegramTargetDisplay('@Alice'), '@alice');
       expect(formatTelegramTargetDisplay('987654321'), '987654321');
+      expect(TelegramSenderService.botUsername, 'Flutify_bot');
+      expect(
+        TelegramSenderService.botLaunchUri.toString(),
+        'https://t.me/Flutify_bot',
+      );
     });
   });
 

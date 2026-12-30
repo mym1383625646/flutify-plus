@@ -103,7 +103,7 @@ class TelegramCheckResult {
 class TelegramSenderService {
   static const String defaultRelayBaseUrl =
       'https://flutify-telegram-bot.flutify-plus.workers.dev';
-  static const String botUsername = 'LGUGIULWFHWKJFLBOT';
+  static const String botUsername = 'Flutify_bot';
 
   static Uri get botLaunchUri => Uri.parse('https://t.me/$botUsername');
 
