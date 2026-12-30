@@ -185,16 +185,18 @@ void main() {
 
     // First 3 lines are auto-selected; select lines 4..20.
     final listFinder = find.byType(ListView).last;
+    final scrollable = find.descendant(
+      of: listFinder,
+      matching: find.byType(Scrollable),
+    );
     for (var i = 3; i < 20; i++) {
-      final row = find.text('Line ${i + 1} lyric text for extended story');
-      await tester.scrollUntilVisible(
-        row,
-        60,
-        scrollable: find.descendant(
-          of: listFinder,
-          matching: find.byType(Scrollable),
-        ),
+      final row = find.descendant(
+        of: listFinder,
+        matching: find.text('Line ${i + 1} lyric text for extended story'),
       );
+      await tester.scrollUntilVisible(row, 48, scrollable: scrollable);
+      await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+      await tester.pumpAndSettle();
       await tester.tap(row);
       await tester.pumpAndSettle();
     }
