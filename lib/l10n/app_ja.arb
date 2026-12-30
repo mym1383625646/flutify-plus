@@ -1602,7 +1602,7 @@
   "statsHoursMinutes": "{hours}時間 {minutes}分",
   "lyricCardShare": "歌詞カードを共有",
   "lyricCardTitle": "歌詞カード",
-  "lyricCardSelectHint": "1〜20行の歌詞を選択",
+  "lyricCardSelectHint": "連続する1〜20行の歌詞を選択",
   "lyricCardStyleGlass": "ガラス",
   "lyricCardStyleDynamic": "ダイナミック",
   "lyricCardStyleDark": "ダーク",
@@ -1710,5 +1710,11 @@
   "lyricCardStoryFailed": "ストーリー動画の作成に失敗しました。再試行してください。",
   "lyricsCopyFull": "歌詞をすべてコピー",
   "lyricsCopied": "歌詞をクリップボードにコピーしました",
-  "lyricsSendFullTelegram": "歌詞全文を Telegram に送信"
+  "lyricsSendFullTelegram": "歌詞全文を Telegram に送信",
+  "lyricCardSaveGallery": "ギャラリーに保存",
+  "lyricCardStorySavedGallery": "ストーリー動画をギャラリーに保存しました",
+  "lyricCardStoryReady": "ストーリー動画が完成しました",
+  "lyricCardStoryProgress": "ストーリー書き出し中 · {percent}%",
+  "lyricCardStoryEtaSeconds": "残り約 {seconds} 秒",
+  "lyricCardStoryBgHint": "書き出し中にこの画面を閉じても処理は続行されます"
 }

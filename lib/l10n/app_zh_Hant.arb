@@ -1886,7 +1886,7 @@
   "statsHoursMinutes": "{hours} 小時 {minutes} 分鐘",
   "lyricCardShare": "分享歌詞卡片",
   "lyricCardTitle": "歌詞卡片",
-  "lyricCardSelectHint": "選擇 1–20 行歌詞",
+  "lyricCardSelectHint": "選擇 1–20 行連續歌詞",
   "lyricCardStyleGlass": "玻璃",
   "lyricCardStyleDynamic": "動態",
   "lyricCardStyleDark": "深色",
@@ -1994,5 +1994,11 @@
   "lyricCardStoryFailed": "產生限時動態影片失敗，請重試。",
   "lyricsCopyFull": "複製完整歌詞",
   "lyricsCopied": "歌詞已複製到剪貼簿",
-  "lyricsSendFullTelegram": "傳送完整歌詞到 Telegram"
+  "lyricsSendFullTelegram": "傳送完整歌詞到 Telegram",
+  "lyricCardSaveGallery": "儲存至相簿",
+  "lyricCardStorySavedGallery": "限時動態影片已儲存至相簿",
+  "lyricCardStoryReady": "限時動態影片已產生",
+  "lyricCardStoryProgress": "正在算圖限時動態 · {percent}%",
+  "lyricCardStoryEtaSeconds": "預計剩餘 {seconds} 秒",
+  "lyricCardStoryBgHint": "算圖期間可離開此畫面，背景會繼續完成"
 }

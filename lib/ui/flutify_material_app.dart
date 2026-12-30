@@ -29,6 +29,7 @@ import 'widgets/freeze_when_covered.dart';
 import 'widgets/hyper_surface.dart';
 import 'widgets/lyric_bridge_binding.dart';
 import 'widgets/playlist_sync_prompt.dart';
+import 'widgets/story_render_progress_overlay.dart';
 import 'widgets/super_screen/super_screen_display_prompt.dart';
 import 'widgets/super_screen_binding.dart';
 import 'widgets/taskbar_lyrics_binding.dart';
@@ -114,7 +115,11 @@ class _FlutifyMaterialAppState extends State<FlutifyMaterialApp> {
           RustBackendBridge.syncLanguage();
         }
         final media = MediaQuery.of(context);
-        final content = WindowFrame(child: HyperGlassWarmup(child: child!));
+        final content = WindowFrame(
+          child: HyperGlassWarmup(
+            child: StoryRenderProgressOverlay(child: child!),
+          ),
+        );
         return M3ETheme(
           data: m3eThemeFrom(Theme.of(context)),
           child: DebugTogglesBinding(

@@ -12,6 +12,59 @@ import '../../models/track.dart';
 import '../../providers/downloads_provider.dart';
 import '../playlist/track_preview_resolver.dart';
 
+/// Toggles [tappedIndex] while keeping the selected lyric lines strictly
+/// **contiguous** (one uninterrupted block `[a..b]` of `1..maxLines` lines).
+({Set<int> next, bool hitMaxLimit}) toggleContiguousLyricSelection(
+  Set<int> current,
+  int tappedIndex, {
+  int maxLines = 20,
+}) {
+  if (current.isEmpty) {
+    return (next: {tappedIndex}, hitMaxLimit: false);
+  }
+  final sorted = current.toList()..sort();
+  final minIdx = sorted.first;
+  final maxIdx = sorted.last;
+
+  if (current.contains(tappedIndex)) {
+    if (sorted.length <= 1) {
+      return (next: Set<int>.from(current), hitMaxLimit: false);
+    }
+    if (tappedIndex == minIdx) {
+      return (
+        next: {for (var i = minIdx + 1; i <= maxIdx; i++) i},
+        hitMaxLimit: false,
+      );
+    }
+    if (tappedIndex == maxIdx) {
+      return (
+        next: {for (var i = minIdx; i < maxIdx; i++) i},
+        hitMaxLimit: false,
+      );
+    }
+    // Tapping a middle line trims the tail so the range stays contiguous.
+    return (
+      next: {for (var i = minIdx; i <= tappedIndex; i++) i},
+      hitMaxLimit: false,
+    );
+  }
+
+  final newMin = math.min(minIdx, tappedIndex);
+  final newMax = math.max(maxIdx, tappedIndex);
+  final span = newMax - newMin + 1;
+  if (span <= maxLines) {
+    return (
+      next: {for (var i = newMin; i <= newMax; i++) i},
+      hitMaxLimit: false,
+    );
+  }
+  if (tappedIndex == minIdx - 1 || tappedIndex == maxIdx + 1) {
+    return (next: Set<int>.from(current), hitMaxLimit: true);
+  }
+  // Jumping farther than maxLines starts a fresh contiguous block at tappedIndex.
+  return (next: {tappedIndex}, hitMaxLimit: false);
+}
+
 /// Describes which audio source was selected for a rendered Story video.
 enum StoryAudioSourceKind {
   syncedOffline,
@@ -426,6 +479,19 @@ Future<void> shareStoryVideoAndroid(String mp4Path, {String? text}) async {
   await channel.invokeMethod<bool>('shareVideo', {
     'path': mp4Path,
     'text': text,
+  });
+}
+
+/// Saves a rendered MP4 Story video directly into the device Gallery
+/// (`Movies/Flutify+/` on Android 10+ via MediaStore).
+Future<void> saveStoryVideoToGalleryAndroid(
+  String mp4Path, {
+  required String displayName,
+}) async {
+  const channel = MethodChannel('flutify/share');
+  await channel.invokeMethod<bool>('saveVideoToGallery', {
+    'path': mp4Path,
+    'displayName': displayName,
   });
 }
 

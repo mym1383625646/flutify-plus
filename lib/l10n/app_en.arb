@@ -1602,7 +1602,7 @@
   "statsHoursMinutes": "{hours}h {minutes}m",
   "lyricCardShare": "Share lyric card",
   "lyricCardTitle": "Lyric Card",
-  "lyricCardSelectHint": "Select 1–20 lyric lines",
+  "lyricCardSelectHint": "Select 1–20 consecutive lyric lines",
   "lyricCardStyleGlass": "Glass",
   "lyricCardStyleDynamic": "Dynamic",
   "lyricCardStyleDark": "Dark",
@@ -1720,5 +1720,25 @@
   "lyricCardStoryFailed": "Couldn't create Story video. Try again.",
   "lyricsCopyFull": "Copy full lyrics",
   "lyricsCopied": "Lyrics copied to clipboard",
-  "lyricsSendFullTelegram": "Send full lyrics to Telegram"
+  "lyricsSendFullTelegram": "Send full lyrics to Telegram",
+  "lyricCardSaveGallery": "Save to Gallery",
+  "lyricCardStorySavedGallery": "Story video saved to Gallery",
+  "lyricCardStoryReady": "Story video ready",
+  "lyricCardStoryProgress": "Rendering Story · {percent}%",
+  "@lyricCardStoryProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricCardStoryEtaSeconds": "~{seconds}s left",
+  "@lyricCardStoryEtaSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricCardStoryBgHint": "You can leave this screen while rendering"
 }

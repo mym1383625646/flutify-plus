@@ -14,7 +14,9 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -37,6 +39,7 @@ import kotlin.math.roundToInt
  */
 object StoryVideoPlugin {
     private const val CHANNEL = "flutify/story_video"
+    private const val PROGRESS_CHANNEL = "flutify/story_video/progress"
     private const val VIDEO_BITRATE = 4_000_000
     private const val AUDIO_BITRATE = 128_000
     private const val CROSSFADE_MS = 180L
@@ -45,6 +48,23 @@ object StoryVideoPlugin {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var progressSink: EventChannel.EventSink? = null
+
+    private fun emitProgress(progress: Double, remainingMs: Long?) {
+        if (progressSink == null) return
+        val clamped = progress.coerceIn(0.0, 1.0)
+        val eta = remainingMs ?: -1L
+        mainHandler.post {
+            progressSink?.success(
+                mapOf(
+                    "progress" to clamped,
+                    "remainingMs" to eta,
+                ),
+            )
+        }
+    }
 
     private class FrameSpec(
         val path: String,
@@ -72,6 +92,19 @@ object StoryVideoPlugin {
     )
 
     fun register(engine: FlutterEngine, activity: MainActivity) {
+        EventChannel(engine.dartExecutor.binaryMessenger, PROGRESS_CHANNEL)
+            .setStreamHandler(
+                object : EventChannel.StreamHandler {
+                    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                        progressSink = events
+                    }
+
+                    override fun onCancel(arguments: Any?) {
+                        progressSink = null
+                    }
+                },
+            )
+
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method != "renderStoryVideo") {
@@ -440,11 +473,13 @@ object StoryVideoPlugin {
         outputFile: File,
         fillFrame: (timeMs: Long, y: ByteArray, u: ByteArray, v: ByteArray) -> Unit,
     ): Boolean {
+        emitProgress(0.02, null)
         val encodedAudio = if (audioFile != null) {
             runCatching { encodeAudioClip(audioFile, audioStartMs, durationMs) }.getOrNull()
         } else {
             null
         }
+        emitProgress(0.12, null)
 
         if (outputFile.exists()) {
             outputFile.delete()
@@ -535,6 +570,8 @@ object StoryVideoPlugin {
             val barBottom = height - ((height * 38) / 1280)
             val barHeight = max(4, (height * 6) / 1280)
             val barTop = barBottom - barHeight
+            val encodeStartMs = SystemClock.elapsedRealtime()
+            var lastEmittedPct = -1
 
             for (frameIdx in 0 until totalFrames) {
                 val timeMs = (frameIdx.toLong() * 1000L) / fps
@@ -583,6 +620,21 @@ object StoryVideoPlugin {
                     }
                 }
                 drainEncoder(endOfStream = false)
+
+                val frameFraction = (frameIdx + 1).toDouble() / totalFrames.toDouble()
+                val overall = 0.12 + frameFraction * 0.84
+                val pct = (overall * 100.0).toInt()
+                if (pct >= lastEmittedPct + 2 || frameIdx == totalFrames - 1) {
+                    val remainingMs = if (frameIdx >= 3) {
+                        val elapsed = SystemClock.elapsedRealtime() - encodeStartMs
+                        val estTotal = elapsed.toDouble() / frameFraction
+                        max(0L, (estTotal - elapsed).toLong())
+                    } else {
+                        null
+                    }
+                    emitProgress(overall, remainingMs)
+                    lastEmittedPct = pct
+                }
             }
 
             val eosIdx = waitForInputBuffer(encoder)
@@ -623,6 +675,7 @@ object StoryVideoPlugin {
         check(outputFile.isFile && outputFile.length() > 1024L) {
             "Rendered MP4 is empty or missing"
         }
+        emitProgress(1.0, 0L)
         return audioTrackIndex >= 0 && encodedAudio != null
     }
 

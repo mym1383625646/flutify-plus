@@ -2660,7 +2660,7 @@
   },
   "lyricCardShare": "分享歌词卡片",
   "lyricCardTitle": "歌词卡片",
-  "lyricCardSelectHint": "选择 1–20 行歌词",
+  "lyricCardSelectHint": "选择 1–20 行连续歌词",
   "lyricCardStyleGlass": "玻璃",
   "lyricCardStyleDynamic": "动态",
   "lyricCardStyleDark": "深色",
@@ -2834,5 +2834,25 @@
   "lyricCardStoryFailed": "生成快拍视频失败，请重试。",
   "lyricsCopyFull": "复制完整歌词",
   "lyricsCopied": "歌词已复制到剪贴板",
-  "lyricsSendFullTelegram": "发送完整歌词到 Telegram"
+  "lyricsSendFullTelegram": "发送完整歌词到 Telegram",
+  "lyricCardSaveGallery": "保存到相册",
+  "lyricCardStorySavedGallery": "快拍视频已保存到相册",
+  "lyricCardStoryReady": "快拍视频已生成",
+  "lyricCardStoryProgress": "正在渲染快拍 · {percent}%",
+  "@lyricCardStoryProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricCardStoryEtaSeconds": "预计剩余 {seconds} 秒",
+  "@lyricCardStoryEtaSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricCardStoryBgHint": "渲染期间可离开此页面，后台会继续完成"
 }

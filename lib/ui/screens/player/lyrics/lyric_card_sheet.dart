@@ -18,6 +18,7 @@ import '../../../../providers/playback_provider.dart';
 import '../../../../providers/preferences_provider.dart';
 import '../../../../providers/spotify_provider.dart';
 import '../../../../services/lyrics/lyric_card_exporter.dart';
+import '../../../../services/lyrics/story_render_manager.dart';
 import '../../../../services/lyrics/story_video_exporter.dart';
 import '../../../../theme/flutify_tokens.dart';
 import '../../../../theme/md3e_typography.dart';
@@ -102,7 +103,6 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
   bool _includeAudio = true;
   bool _captureHideLyrics = false;
   int? _captureLineStripIdx;
-  String? _exportStatusText;
   Color? _coverColor;
   bool _loading = false;
   bool _exporting = false;
@@ -265,14 +265,19 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
 
   void _toggleLine(int index) {
     final l10n = context.l10n;
+    final res = toggleContiguousLyricSelection(
+      _selectedIndices,
+      index,
+      maxLines: _maxSelectedLines,
+    );
+    if (res.hitMaxLimit) {
+      AppToast.show(context, l10n.lyricCardMaxLines(_maxSelectedLines));
+      return;
+    }
     setState(() {
-      if (_selectedIndices.contains(index)) {
-        if (_selectedIndices.length > 1) _selectedIndices.remove(index);
-      } else if (_selectedIndices.length < _maxSelectedLines) {
-        _selectedIndices.add(index);
-      } else {
-        AppToast.show(context, l10n.lyricCardMaxLines(_maxSelectedLines));
-      }
+      _selectedIndices
+        ..clear()
+        ..addAll(res.next);
     });
   }
 
@@ -319,10 +324,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
 
   Future<void> _exportStoryPngDesktop() async {
     if (_exporting || _selectedTexts.isEmpty) return;
-    setState(() {
-      _exporting = true;
-      _exportStatusText = context.l10n.lyricCardStoryRendering;
-    });
+    setState(() => _exporting = true);
     try {
       await WidgetsBinding.instance.endOfFrame;
       final png = await captureWidgetPng(_storyKey, pixelRatio: 2.0);
@@ -353,31 +355,33 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _exporting = false;
-          _exportStatusText = null;
-        });
+        setState(() => _exporting = false);
       }
     }
   }
 
-  Future<void> _exportStoryVideo({required bool instagramStory}) async {
-    if (_exporting || _selectedTexts.isEmpty) return;
+  Future<void> _exportStoryVideo({
+    required StoryExportDestination destination,
+  }) async {
+    final manager = StoryRenderManager.instance;
+    if (_exporting || manager.isRunning || _selectedTexts.isEmpty) return;
     final l10n = context.l10n;
     final plan = _storyPlan;
     final selectedTexts = _selectedTexts;
     final downloads = _readDownloads();
     final palette = _CardPalette.fromCover(_coverColor);
     final isRtl = containsRtlCharacters(selectedTexts.join('\n'));
+    final shareText = '${widget.track.name} — ${widget.track.artistNames}';
     File? baseFile;
     final lineEntries = <({File file, int startMs, int endMs})>[];
 
-    setState(() {
-      _exporting = true;
-      _exportStatusText = _includeAudio
-          ? l10n.lyricCardStoryPreparingAudio
-          : l10n.lyricCardStoryRendering;
-    });
+    manager.beginJob(
+      trackName: widget.track.name,
+      shareText: shareText,
+      coverUrl: widget.track.coverUrl,
+      destination: destination,
+    );
+    setState(() => _exporting = true);
 
     try {
       final audio = await resolveStoryAudio(
@@ -387,13 +391,17 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
         includeAudio: _includeAudio,
       );
 
-      if (!mounted) return;
+      if (!mounted) {
+        manager.failJob();
+        return;
+      }
       final shareDir = await ensureShareCacheDir();
       final stamp = DateTime.now().microsecondsSinceEpoch;
 
+      manager.setStage(StoryRenderStage.capturingFrames, progress: 0.08);
+
       // 1. Capture pure base frame (background + cover/header + footer, no lyrics).
       setState(() {
-        _exportStatusText = l10n.lyricCardStoryRendering;
         _captureHideLyrics = true;
         _captureLineStripIdx = null;
       });
@@ -408,8 +416,11 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
       await baseFile.writeAsBytes(basePng, flush: true);
 
       // 2. Capture each selected lyric line as a crisp transparent PNG strip.
-      for (var k = 0; k < plan.segments.length && k < selectedTexts.length; k++) {
-        if (!mounted) return;
+      final totalLines = math.min(plan.segments.length, selectedTexts.length);
+      for (var k = 0; k < totalLines; k++) {
+        if (!mounted) {
+          throw StateError('Sheet closed during frame capture');
+        }
         setState(() => _captureLineStripIdx = k);
         await WidgetsBinding.instance.endOfFrame;
         final linePng = await captureWidgetPng(
@@ -429,6 +440,10 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
           startMs: seg.startMs,
           endMs: seg.endMs,
         ));
+        manager.setStage(
+          StoryRenderStage.capturingFrames,
+          progress: 0.08 + ((k + 1) / math.max(1, totalLines)) * 0.07,
+        );
       }
 
       if (mounted) {
@@ -438,35 +453,30 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
         });
       }
 
-      final rendered = await renderLayeredStoryVideoNative(
-        baseFrameFile: baseFile,
-        lineFrames: lineEntries,
-        durationMs: plan.durationMs,
-        accentColor: palette.accent.toARGB32(),
-        outputFileName: storyVideoFileName(widget.track.name),
-        rtl: isRtl,
-        lyricsTop: _style == LyricCardStyle.vinylStudio ? 390 : 295,
-        lyricsBottom: 1085,
-        audioFile: audio.file,
-        audioStartMs: audio.audioStartMs,
-        audioEndMs: audio.audioEndMs,
+      // Hand off to app-wide background render manager so leaving this sheet
+      // never interrupts rendering or progress/ETA updates.
+      final handedBase = baseFile;
+      final handedLines = List<({File file, int startMs, int endMs})>.from(
+        lineEntries,
       );
       baseFile = null;
       lineEntries.clear();
 
-      if (!mounted) return;
-      if (instagramStory) {
-        final target = await shareToInstagramStoryAndroid(rendered.path);
-        if (!mounted) return;
-        if (target == 'chooser') {
-          AppToast.show(context, l10n.lyricCardStoryInstagramFallback);
-        }
-      } else {
-        await shareStoryVideoAndroid(
-          rendered.path,
-          text: '${widget.track.name} — ${widget.track.artistNames}',
-        );
-      }
+      unawaited(
+        manager.runNativeRender(
+          baseFrameFile: handedBase,
+          lineFrames: handedLines,
+          durationMs: plan.durationMs,
+          accentColor: palette.accent.toARGB32(),
+          outputFileName: storyVideoFileName(widget.track.name),
+          rtl: isRtl,
+          lyricsTop: _style == LyricCardStyle.vinylStudio ? 390 : 295,
+          lyricsBottom: 1085,
+          audioFile: audio.file,
+          audioStartMs: audio.audioStartMs,
+          audioEndMs: audio.audioEndMs,
+        ),
+      );
     } catch (_) {
       try {
         if (baseFile != null && await baseFile.exists()) {
@@ -478,6 +488,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
           if (await f.file.exists()) await f.file.delete();
         } catch (_) {}
       }
+      manager.failJob();
       if (mounted) {
         AppToast.show(
           context,
@@ -492,7 +503,6 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
           _captureHideLyrics = false;
           _captureLineStripIdx = null;
           _exporting = false;
-          _exportStatusText = null;
         });
       }
     }
@@ -870,85 +880,131 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                 MediaQuery.paddingOf(context).bottom + 14,
               ),
               child: isStory
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_exporting && _exportStatusText != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    _exportStatusText!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
+                  ? ListenableBuilder(
+                      listenable: StoryRenderManager.instance,
+                      builder: (context, _) {
+                        final manager = StoryRenderManager.instance;
+                        final busy = _exporting || manager.isRunning;
+                        final pct = (manager.progress * 100).round().clamp(
+                          0,
+                          100,
+                        );
+                        final eta = manager.remainingSeconds;
+                        final statusLabel =
+                            manager.stage == StoryRenderStage.preparingAudio
+                            ? l10n.lyricCardStoryPreparingAudio
+                            : manager.stage == StoryRenderStage.capturingFrames
+                            ? l10n.lyricCardStoryRendering
+                            : l10n.lyricCardStoryProgress(pct);
+
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (busy) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      statusLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (isAndroid)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: AppButton.outlined(
-                                  onPressed: _exporting || _sendingTelegram
-                                      ? null
-                                      : () => unawaited(
-                                          _exportStoryVideo(
-                                            instagramStory: false,
+                                  if (eta != null && eta > 0) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      l10n.lyricCardStoryEtaSeconds(eta),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: tokens.accent,
+                                            fontWeight: FontWeight.w600,
                                           ),
-                                        ),
-                                  child: Text(
-                                    l10n.lyricCardShareVideo,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: manager.progress > 0
+                                      ? manager.progress
+                                      : null,
+                                  minHeight: 4,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: AppButton.filled(
-                                  onPressed: _exporting || _sendingTelegram
-                                      ? null
-                                      : () => unawaited(
-                                          _exportStoryVideo(
-                                            instagramStory: true,
-                                          ),
-                                        ),
-                                  child: Text(
-                                    l10n.lyricCardShareInstagramStory,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                              const SizedBox(height: 4),
+                              Text(
+                                l10n.lyricCardStoryBgHint,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                  fontSize: 11,
                                 ),
                               ),
+                              const SizedBox(height: 8),
                             ],
-                          )
-                        else
-                          SizedBox(
-                            width: double.infinity,
-                            child: AppButton.filled(
-                              onPressed: _exporting
-                                  ? null
-                                  : () => unawaited(_exportStoryPngDesktop()),
-                              child: Text(l10n.lyricCardSaveStoryPng),
-                            ),
-                          ),
-                      ],
+                            if (isAndroid)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: AppButton.outlined(
+                                      onPressed: busy || _sendingTelegram
+                                          ? null
+                                          : () => unawaited(
+                                              _exportStoryVideo(
+                                                destination:
+                                                    StoryExportDestination
+                                                        .shareVideo,
+                                              ),
+                                            ),
+                                      child: Text(
+                                        l10n.lyricCardShareVideo,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: AppButton.filled(
+                                      onPressed: busy || _sendingTelegram
+                                          ? null
+                                          : () => unawaited(
+                                              _exportStoryVideo(
+                                                destination:
+                                                    StoryExportDestination
+                                                        .saveToGallery,
+                                              ),
+                                            ),
+                                      child: Text(
+                                        l10n.lyricCardSaveGallery,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: AppButton.filled(
+                                  onPressed: _exporting
+                                      ? null
+                                      : () =>
+                                            unawaited(_exportStoryPngDesktop()),
+                                  child: Text(l10n.lyricCardSaveStoryPng),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     )
                   : Row(
                       children: [
