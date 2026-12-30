@@ -1893,68 +1893,90 @@ class _StoryCardCanvas extends StatelessWidget {
                     subColor: sub,
                     accentColor: palette.accent,
                   ),
-                  const Spacer(),
-                  if (style == LyricCardStyle.editorialPoster) ...[
-                    Align(
-                      alignment: rtl
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Text(
-                        '“',
-                        style: TextStyle(
-                          color: palette.accent.withValues(alpha: 0.7),
-                          fontSize: 52,
-                          height: 0.65,
-                          fontWeight: FontWeight.w800,
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.center,
+                          child: SizedBox(
+                            width: 304,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (style == LyricCardStyle.editorialPoster) ...[
+                                  Align(
+                                    alignment: rtl
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    child: Text(
+                                      '“',
+                                      style: TextStyle(
+                                        color: palette.accent
+                                            .withValues(alpha: 0.7),
+                                        fontSize: 52,
+                                        height: 0.65,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                ],
+                                if (isPaper)
+                                  IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (!rtl) ...[
+                                          Container(
+                                            width: 4,
+                                            decoration: BoxDecoration(
+                                              color: palette.midTone,
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 14),
+                                        ],
+                                        Expanded(
+                                          child: _storyLyricsBlock(
+                                            activeColor: fg,
+                                            inactiveColor: inactive,
+                                            highlightBg: highlightBg,
+                                            rtl: rtl,
+                                          ),
+                                        ),
+                                        if (rtl) ...[
+                                          const SizedBox(width: 14),
+                                          Container(
+                                            width: 4,
+                                            decoration: BoxDecoration(
+                                              color: palette.midTone,
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  )
+                                else
+                                  _storyLyricsBlock(
+                                    activeColor: fg,
+                                    inactiveColor: inactive,
+                                    highlightBg: highlightBg,
+                                    rtl: rtl,
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                  ],
-                  if (isPaper)
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!rtl) ...[
-                            Container(
-                              width: 4,
-                              decoration: BoxDecoration(
-                                color: palette.midTone,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                          ],
-                          Expanded(
-                            child: _storyLyricsBlock(
-                              activeColor: fg,
-                              inactiveColor: inactive,
-                              highlightBg: highlightBg,
-                              rtl: rtl,
-                            ),
-                          ),
-                          if (rtl) ...[
-                            const SizedBox(width: 14),
-                            Container(
-                              width: 4,
-                              decoration: BoxDecoration(
-                                color: palette.midTone,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    )
-                  else
-                    _storyLyricsBlock(
-                      activeColor: fg,
-                      inactiveColor: inactive,
-                      highlightBg: highlightBg,
-                      rtl: rtl,
-                    ),
-                  const Spacer(),
+                  ),
                   _storyFooter(
                     isPaper ? const Color(0xFF6B6D78) : Colors.white70,
                   ),
