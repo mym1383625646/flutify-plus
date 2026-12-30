@@ -1649,7 +1649,6 @@ class _StoryCardCanvas extends StatelessWidget {
   final List<String> lines;
   final LyricCardStyle style;
   final Color? coverColor;
-  final int? activeLineIndex;
   final bool hideLyrics;
 
   const _StoryCardCanvas({
@@ -1657,29 +1656,19 @@ class _StoryCardCanvas extends StatelessWidget {
     required this.lines,
     required this.style,
     required this.coverColor,
-    this.activeLineIndex,
     this.hideLyrics = false,
   });
 
   Widget _storyLyricsBlock({
     required Color activeColor,
     required Color inactiveColor,
-    required Color highlightBg,
     required bool rtl,
   }) {
     const maxVisible = 5;
-    final hasWindow = lines.length > maxVisible;
-    final focus = activeLineIndex == null
-        ? 0
-        : activeLineIndex!.clamp(0, lines.length - 1);
-    final windowStart = hasWindow
-        ? (focus - 1).clamp(0, lines.length - maxVisible)
-        : 0;
-    final windowEnd = hasWindow ? windowStart + maxVisible : lines.length;
-    final visibleCount = windowEnd - windowStart;
-    final fontSize = visibleCount >= 5
+    final windowEnd = math.min(maxVisible, lines.length);
+    final fontSize = windowEnd >= 5
         ? 21.0
-        : visibleCount >= 4
+        : windowEnd >= 4
         ? 23.0
         : 26.0;
     return Directionality(
@@ -1688,46 +1677,22 @@ class _StoryCardCanvas extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = windowStart; i < windowEnd; i++)
+          for (var i = 0; i < windowEnd; i++)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Builder(
-                builder: (_) {
-                  final hasFocus = activeLineIndex != null;
-                  final isHighlighted = hasFocus
-                      ? i == focus
-                      : true;
-                  return Container(
-                    padding: hasFocus && isHighlighted
-                        ? const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          )
-                        : EdgeInsets.zero,
-                    decoration: hasFocus && isHighlighted
-                        ? BoxDecoration(
-                            color: highlightBg,
-                            borderRadius: BorderRadius.circular(12),
-                          )
-                        : null,
-                    child: Text(
-                      lines[i],
-                      textAlign: rtl ? TextAlign.right : TextAlign.left,
-                      style: TextStyle(
-                        color: isHighlighted ? activeColor : inactiveColor,
-                        fontSize: isHighlighted ? fontSize : fontSize - 2,
-                        height: 1.4,
-                        fontWeight: isHighlighted
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        fontFamilyFallback: MD3ETypography.fontFamilyFallback,
-                      ),
-                    ),
-                  );
-                },
+              child: Text(
+                lines[i],
+                textAlign: rtl ? TextAlign.right : TextAlign.left,
+                style: TextStyle(
+                  color: activeColor,
+                  fontSize: fontSize,
+                  height: 1.4,
+                  fontWeight: FontWeight.w800,
+                  fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+                ),
               ),
             ),
-          if (activeLineIndex == null && windowEnd < lines.length)
+          if (windowEnd < lines.length)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -1908,9 +1873,6 @@ class _StoryCardCanvas extends StatelessWidget {
     final inactive = isPaper
         ? const Color(0xFF18181C).withValues(alpha: 0.36)
         : Colors.white.withValues(alpha: 0.42);
-    final highlightBg = isPaper
-        ? palette.midTone.withValues(alpha: 0.1)
-        : Colors.white.withValues(alpha: 0.11);
 
     final backgroundDecoration = switch (style) {
       LyricCardStyle.hyperGlass => BoxDecoration(color: palette.baseDark),
@@ -2071,7 +2033,6 @@ class _StoryCardCanvas extends StatelessWidget {
                                           child: _storyLyricsBlock(
                                             activeColor: fg,
                                             inactiveColor: inactive,
-                                            highlightBg: highlightBg,
                                             rtl: rtl,
                                           ),
                                         ),
@@ -2093,7 +2054,6 @@ class _StoryCardCanvas extends StatelessWidget {
                                   _storyLyricsBlock(
                                     activeColor: fg,
                                     inactiveColor: inactive,
-                                    highlightBg: highlightBg,
                                     rtl: rtl,
                                   ),
                               ],
