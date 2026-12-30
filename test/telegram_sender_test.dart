@@ -6,6 +6,7 @@ import 'package:flutify_app/models/album.dart';
 import 'package:flutify_app/models/app_preferences.dart';
 import 'package:flutify_app/models/artist.dart';
 import 'package:flutify_app/models/image.dart';
+import 'package:flutify_app/models/lyrics.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/services/telegram/telegram_sender_service.dart';
 import 'package:http/http.dart' as http;
@@ -160,6 +161,49 @@ void main() {
       expect((await sendWith(403, 'bot_blocked')).status, TelegramSendStatus.botBlocked);
       expect((await sendWith(429, 'rate_limited')).status, TelegramSendStatus.rateLimited);
       expect((await sendWith(502, 'telegram_error')).status, TelegramSendStatus.serverError);
+    });
+
+    test('joinLyricLines and formatFullLyricsForCopy format lyrics cleanly', () {
+      const lines = [
+        LyricLine(startTimeMs: 0, words: '  Line 1  '),
+        LyricLine(startTimeMs: 1000, words: '   '),
+        LyricLine(startTimeMs: 2000, words: 'Line 2'),
+      ];
+      expect(joinLyricLines(lines), 'Line 1\nLine 2');
+      expect(
+        formatFullLyricsForCopy(_sampleTrack(), lines),
+        'Never Gonna Give You Up — Rick Astley\n\nLine 1\nLine 2',
+      );
+      expect(
+        formatFullLyricsForCopy(_sampleTrack(), const [
+          LyricLine(startTimeMs: 0, words: '   '),
+        ]),
+        '',
+      );
+    });
+
+    test('sendTrack includes lyricsText when sending full lyrics', () async {
+      Map<String, dynamic>? sentBody;
+      final client = MockClient((req) async {
+        sentBody = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({'ok': true, 'deliveredTo': '@music_fan', 'mode': 'lyrics_text'}),
+          200,
+        );
+      });
+      final service = TelegramSenderService(
+        client: client,
+        baseUrl: 'https://relay.example',
+      );
+
+      final res = await service.sendTrack(
+        rawTarget: '@music_fan',
+        track: _sampleTrack(),
+        lyricsText: '  First line\nSecond line  ',
+      );
+      expect(res.ok, isTrue);
+      expect(sentBody?['lyricsText'], 'First line\nSecond line');
+      expect(sentBody?.containsKey('lyricCardPngBase64'), isFalse);
     });
   });
 }

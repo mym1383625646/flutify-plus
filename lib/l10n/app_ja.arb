@@ -1707,5 +1707,8 @@
   "lyricCardStoryPreparingAudio": "音声クリップを準備中…",
   "lyricCardStoryRendering": "ストーリー動画を書き出し中…",
   "lyricCardStoryInstagramFallback": "Instagram が見つからないため共有メニューを開きました。",
-  "lyricCardStoryFailed": "ストーリー動画の作成に失敗しました。再試行してください。"
+  "lyricCardStoryFailed": "ストーリー動画の作成に失敗しました。再試行してください。",
+  "lyricsCopyFull": "歌詞をすべてコピー",
+  "lyricsCopied": "歌詞をクリップボードにコピーしました",
+  "lyricsSendFullTelegram": "歌詞全文を Telegram に送信"
 }

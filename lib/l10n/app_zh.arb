@@ -2821,5 +2821,8 @@
   "lyricCardStoryPreparingAudio": "正在准备音频片段…",
   "lyricCardStoryRendering": "正在渲染快拍视频…",
   "lyricCardStoryInstagramFallback": "未检测到 Instagram，已打开分享菜单。",
-  "lyricCardStoryFailed": "生成快拍视频失败，请重试。"
+  "lyricCardStoryFailed": "生成快拍视频失败，请重试。",
+  "lyricsCopyFull": "复制完整歌词",
+  "lyricsCopied": "歌词已复制到剪贴板",
+  "lyricsSendFullTelegram": "发送完整歌词到 Telegram"
 }

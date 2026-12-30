@@ -1717,5 +1717,8 @@
   "lyricCardStoryPreparingAudio": "Preparing audio clip…",
   "lyricCardStoryRendering": "Rendering Story video…",
   "lyricCardStoryInstagramFallback": "Instagram not found — opened share sheet.",
-  "lyricCardStoryFailed": "Couldn't create Story video. Try again."
+  "lyricCardStoryFailed": "Couldn't create Story video. Try again.",
+  "lyricsCopyFull": "Copy full lyrics",
+  "lyricsCopied": "Lyrics copied to clipboard",
+  "lyricsSendFullTelegram": "Send full lyrics to Telegram"
 }

@@ -27,6 +27,7 @@ import '../../../widgets/cover_image.dart';
 import '../../../widgets/filter_pill.dart';
 import '../../../widgets/toast/app_toast.dart';
 import '../../../widgets/track_actions/telegram_send_action.dart';
+import 'lyrics_copy_telegram_actions.dart';
 
 enum LyricCardFormat { card, story }
 
@@ -459,6 +460,20 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     }
   }
 
+  Future<void> _sendFullLyricsToTelegram() async {
+    if (_sendingTelegram || _lines.isEmpty) return;
+    setState(() => _sendingTelegram = true);
+    try {
+      await sendFullLyricsToTelegramWithFeedback(
+        context,
+        widget.track,
+        lines: _lines,
+      );
+    } finally {
+      if (mounted) setState(() => _sendingTelegram = false);
+    }
+  }
+
   Future<void> _sendToTelegram() async {
     if (_sendingTelegram || _exporting || _selectedTexts.isEmpty) return;
     setState(() => _sendingTelegram = true);
@@ -525,6 +540,26 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                     ),
                   ),
                 ),
+                if (_lines.isNotEmpty) ...[
+                  IconButton(
+                    icon: const Icon(Icons.copy_all_rounded, size: 22),
+                    tooltip: l10n.lyricsCopyFull,
+                    onPressed: () => unawaited(
+                      copyFullLyricsWithFeedback(
+                        context,
+                        widget.track,
+                        lines: _lines,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.send_rounded, size: 20),
+                    tooltip: l10n.lyricsSendFullTelegram,
+                    onPressed: _sendingTelegram
+                        ? null
+                        : () => unawaited(_sendFullLyricsToTelegram()),
+                  ),
+                ],
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
                   onPressed: () => Navigator.pop(context),

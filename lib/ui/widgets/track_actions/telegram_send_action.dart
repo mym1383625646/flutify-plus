@@ -9,12 +9,14 @@ import '../../../providers/preferences_provider.dart';
 import '../../../services/telegram/telegram_sender_service.dart';
 import '../toast/app_toast.dart';
 
-/// Sends [track] (and optional [lyricCardPng]) to the user's configured
-/// Telegram username/ID via the shared Flutify+ bot and shows toast feedback.
+/// Sends [track] (and optional [lyricCardPng] or full [lyricsText]) to the
+/// user's configured Telegram username/ID via the shared Flutify+ bot and
+/// shows toast feedback.
 Future<bool> sendTrackToTelegramWithFeedback(
   BuildContext context,
   SpotifyTrack track, {
   Uint8List? lyricCardPng,
+  String? lyricsText,
 }) async {
   final l10n = context.l10n;
   final target = context.read<PreferencesProvider?>()?.prefs.telegramTarget ?? '';
@@ -38,6 +40,7 @@ Future<bool> sendTrackToTelegramWithFeedback(
     rawTarget: target,
     track: track,
     lyricCardPng: lyricCardPng,
+    lyricsText: lyricsText,
   );
   if (!context.mounted) return result.ok;
 

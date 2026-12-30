@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hyper_glass/hyper_glass.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import '../../screens/player/immersive_lyrics_screen.dart';
 import '../../screens/player/lyrics/glass_icon_button.dart';
 import '../../screens/player/lyrics/lyric_card_sheet.dart';
 import '../../screens/player/lyrics/lyrics_backdrop.dart';
+import '../../screens/player/lyrics/lyrics_copy_telegram_actions.dart';
 import '../../screens/player/lyrics/lyrics_translation_controls.dart';
 import '../../screens/player/lyrics/lyrics_view.dart';
 import '../../screens/player/super_screen_page.dart';
@@ -112,6 +115,24 @@ class PanelLyricsCard extends StatelessWidget {
                         size: 36,
                         onPressed: () =>
                             LyricCardSheet.show(context, track: track),
+                      ),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        icon: Icons.copy_all_rounded,
+                        tooltip: l10n.lyricsCopyFull,
+                        size: 36,
+                        onPressed: () => unawaited(
+                          copyFullLyricsWithFeedback(context, track),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        icon: Icons.send_rounded,
+                        tooltip: l10n.lyricsSendFullTelegram,
+                        size: 36,
+                        onPressed: () => unawaited(
+                          sendFullLyricsToTelegramWithFeedback(context, track),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       GlassIconButton(

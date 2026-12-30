@@ -1991,5 +1991,8 @@
   "lyricCardStoryPreparingAudio": "正在準備音訊片段…",
   "lyricCardStoryRendering": "正在算圖限時動態影片…",
   "lyricCardStoryInstagramFallback": "未偵測到 Instagram，已開啟分享選單。",
-  "lyricCardStoryFailed": "產生限時動態影片失敗，請重試。"
+  "lyricCardStoryFailed": "產生限時動態影片失敗，請重試。",
+  "lyricsCopyFull": "複製完整歌詞",
+  "lyricsCopied": "歌詞已複製到剪貼簿",
+  "lyricsSendFullTelegram": "傳送完整歌詞到 Telegram"
 }

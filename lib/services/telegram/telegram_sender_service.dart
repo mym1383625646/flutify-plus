@@ -4,8 +4,29 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../models/lyrics.dart';
 import '../../models/share_target.dart';
 import '../../models/track.dart';
+
+/// Joins all non-empty lyric lines into a plain text string separated by `\n`.
+String joinLyricLines(List<LyricLine> lines) {
+  final buffer = <String>[];
+  for (final line in lines) {
+    final text = line.words.trim();
+    if (text.isNotEmpty) buffer.add(text);
+  }
+  return buffer.join('\n');
+}
+
+/// Formats full track lyrics with title & artist header for clipboard copying.
+/// Returns an empty string when [lines] contain no non-empty lyric text.
+String formatFullLyricsForCopy(SpotifyTrack track, List<LyricLine> lines) {
+  final body = joinLyricLines(lines);
+  if (body.isEmpty) return '';
+  final artist = track.artistNames.trim();
+  final header = artist.isNotEmpty ? '${track.name} — $artist' : track.name;
+  return '$header\n\n$body';
+}
 
 /// Normalizes a user-entered Telegram username, `t.me/` link, or numeric chat
 /// ID into the lowercase form expected by the relay Worker.
@@ -141,12 +162,13 @@ class TelegramSenderService {
     }
   }
 
-  /// Sends [track] (or [lyricCardPng] with the track caption and Spotify link
-  /// button) to [rawTarget].
+  /// Sends [track] (or [lyricCardPng] / [lyricsText] with the track caption
+  /// and Spotify link button) to [rawTarget].
   Future<TelegramSendResult> sendTrack({
     required String rawTarget,
     required SpotifyTrack track,
     Uint8List? lyricCardPng,
+    String? lyricsText,
   }) async {
     final trimmed = rawTarget.trim();
     if (trimmed.isEmpty) {
@@ -175,6 +197,8 @@ class TelegramSenderService {
       },
       if (lyricCardPng != null && lyricCardPng.isNotEmpty)
         'lyricCardPngBase64': base64Encode(lyricCardPng),
+      if (lyricsText != null && lyricsText.trim().isNotEmpty)
+        'lyricsText': lyricsText.trim(),
     };
 
     try {

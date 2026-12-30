@@ -200,6 +200,8 @@ void main() {
     }
 
     expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.copy_all_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.send_rounded), findsOneWidget);
     await tester.tap(find.text('Story 9:16'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
