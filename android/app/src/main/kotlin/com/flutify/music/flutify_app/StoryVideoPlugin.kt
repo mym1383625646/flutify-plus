@@ -2,7 +2,10 @@ package com.flutify.music.flutify_app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -17,6 +20,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -24,6 +29,11 @@ import kotlin.math.roundToInt
 /**
  * Renders 9:16 animated Story MP4 videos (H.264 + optional trimmed AAC audio)
  * directly on device using Android's native MediaCodec / MediaExtractor / MediaMuxer.
+ *
+ * Supports two rendering modes:
+ * 1. Layered gliding mode (`baseFramePath` + `lineFrames`): Apple-Music-style
+ *    smooth 30fps vertical glide, scale-to-focus, and soft top/bottom edge fade.
+ * 2. Legacy crossfade mode (`frames`): full-frame crossfades between PNGs.
  */
 object StoryVideoPlugin {
     private const val CHANNEL = "flutify/story_video"
@@ -69,7 +79,6 @@ object StoryVideoPlugin {
                     return@setMethodCallHandler
                 }
 
-                val rawFrames = call.argument<List<Map<String, Any?>>>("frames")
                 val durationMs = (call.argument<Number>("durationMs")?.toLong() ?: 0L)
                     .coerceIn(2_000L, 60_000L)
                 val rawWidth = call.argument<Number>("width")?.toInt() ?: 720
@@ -84,13 +93,37 @@ object StoryVideoPlugin {
                     .coerceAtLeast(0L)
                 val outputPath = call.argument<String>("outputPath")
 
-                if (rawFrames.isNullOrEmpty() || outputPath.isNullOrBlank()) {
+                val baseFramePath = call.argument<String>("baseFramePath")?.trim()?.takeIf { it.isNotEmpty() }
+                val rawLineFrames = call.argument<List<Map<String, Any?>>>("lineFrames")
+                val rawFrames = call.argument<List<Map<String, Any?>>>("frames")
+                val rtl = call.argument<Boolean>("rtl") ?: false
+                val lyricsTop = call.argument<Number>("lyricsTop")?.toInt() ?: 295
+                val lyricsBottom = call.argument<Number>("lyricsBottom")?.toInt() ?: 1085
+
+                val useLayered = baseFramePath != null && !rawLineFrames.isNullOrEmpty()
+                if ((!useLayered && rawFrames.isNullOrEmpty()) || outputPath.isNullOrBlank()) {
                     result.error("INVALID_ARGS", "Missing frames or outputPath", null)
                     return@setMethodCallHandler
                 }
 
                 val cacheRoot = activity.cacheDir.canonicalFile
                 val sharesRoot = File(activity.cacheDir, "flutify-shares").canonicalFile
+
+                fun parseSpecs(entries: List<Map<String, Any?>>): List<FrameSpec> =
+                    entries.map { entry ->
+                        val path = entry["path"] as? String
+                            ?: error("Missing frame path")
+                        val file = File(path).canonicalFile
+                        require(
+                            file.path.startsWith(cacheRoot.path + File.separator) &&
+                                file.isFile,
+                        ) {
+                            "Invalid frame path"
+                        }
+                        val startMs = (entry["startMs"] as? Number)?.toLong() ?: 0L
+                        val endMs = (entry["endMs"] as? Number)?.toLong() ?: durationMs
+                        FrameSpec(file.path, startMs, max(startMs + 1L, endMs))
+                    }
 
                 executor.execute {
                     try {
@@ -103,37 +136,49 @@ object StoryVideoPlugin {
                         }
                         outputFile.parentFile?.mkdirs()
 
-                        val specs = rawFrames.map { entry ->
-                            val path = entry["path"] as? String
-                                ?: error("Missing frame path")
-                            val file = File(path).canonicalFile
-                            require(
-                                file.path.startsWith(cacheRoot.path + File.separator) &&
-                                    file.isFile,
-                            ) {
-                                "Invalid frame path"
-                            }
-                            val startMs = (entry["startMs"] as? Number)?.toLong() ?: 0L
-                            val endMs = (entry["endMs"] as? Number)?.toLong() ?: durationMs
-                            FrameSpec(file.path, startMs, max(startMs + 1L, endMs))
-                        }
-
                         val audioFile = audioPath?.let { path ->
                             val f = File(path).canonicalFile
                             if (f.isFile && f.length() > 1024L) f else null
                         }
 
-                        val hasAudio = renderStoryMp4(
-                            specs = specs,
-                            durationMs = durationMs,
-                            width = width,
-                            height = height,
-                            fps = fps,
-                            accentColor = accentColor,
-                            audioFile = audioFile,
-                            audioStartMs = audioStartMs,
-                            outputFile = outputFile,
-                        )
+                        val hasAudio = if (useLayered) {
+                            val baseFile = File(baseFramePath!!).canonicalFile
+                            require(
+                                baseFile.path.startsWith(cacheRoot.path + File.separator) &&
+                                    baseFile.isFile,
+                            ) {
+                                "Invalid base frame path"
+                            }
+                            val lineSpecs = parseSpecs(rawLineFrames!!)
+                            renderLayeredStoryMp4(
+                                baseFrameFile = baseFile,
+                                lineSpecs = lineSpecs,
+                                durationMs = durationMs,
+                                width = width,
+                                height = height,
+                                fps = fps,
+                                accentColor = accentColor,
+                                rtl = rtl,
+                                lyricsTop = lyricsTop,
+                                lyricsBottom = lyricsBottom,
+                                audioFile = audioFile,
+                                audioStartMs = audioStartMs,
+                                outputFile = outputFile,
+                            )
+                        } else {
+                            val specs = parseSpecs(rawFrames!!)
+                            renderCrossfadeStoryMp4(
+                                specs = specs,
+                                durationMs = durationMs,
+                                width = width,
+                                height = height,
+                                fps = fps,
+                                accentColor = accentColor,
+                                audioFile = audioFile,
+                                audioStartMs = audioStartMs,
+                                outputFile = outputFile,
+                            )
+                        }
 
                         mainHandler.post {
                             result.success(
@@ -152,7 +197,193 @@ object StoryVideoPlugin {
             }
     }
 
-    private fun renderStoryMp4(
+    private fun renderLayeredStoryMp4(
+        baseFrameFile: File,
+        lineSpecs: List<FrameSpec>,
+        durationMs: Long,
+        width: Int,
+        height: Int,
+        fps: Int,
+        accentColor: Int,
+        rtl: Boolean,
+        lyricsTop: Int,
+        lyricsBottom: Int,
+        audioFile: File?,
+        audioStartMs: Long,
+        outputFile: File,
+    ): Boolean {
+        val rawBase = BitmapFactory.decodeFile(baseFrameFile.path)
+            ?: error("Failed to decode base frame PNG")
+        val baseBitmap = if (rawBase.width != width || rawBase.height != height) {
+            val scaled = Bitmap.createScaledBitmap(rawBase, width, height, true)
+            if (scaled !== rawBase) rawBase.recycle()
+            scaled
+        } else {
+            rawBase
+        }
+
+        val sideMargin = ((width * 56) / 720f)
+        val maxLineWidth = max(64, (width - sideMargin * 2f).roundToInt())
+        val lineBitmaps = ArrayList<Bitmap>(lineSpecs.size)
+        var compositeBitmap: Bitmap? = null
+
+        try {
+            for (spec in lineSpecs) {
+                val rawLine = BitmapFactory.decodeFile(spec.path)
+                    ?: error("Failed to decode lyric line PNG")
+                val lineBmp = if (rawLine.width > maxLineWidth) {
+                    val targetH = max(1, (rawLine.height.toLong() * maxLineWidth / rawLine.width).toInt())
+                    val scaled = Bitmap.createScaledBitmap(rawLine, maxLineWidth, targetH, true)
+                    if (scaled !== rawLine) rawLine.recycle()
+                    scaled
+                } else {
+                    rawLine
+                }
+                lineBitmaps.add(lineBmp)
+            }
+
+            val lineGap = (height * 30f) / 1280f
+            val lineCenters = FloatArray(lineBitmaps.size)
+            var cursorY = 0f
+            for (i in lineBitmaps.indices) {
+                val h = lineBitmaps[i].height.toFloat()
+                lineCenters[i] = cursorY + h * 0.5f
+                cursorY += h + lineGap
+            }
+
+            val dirtyTop = (lyricsTop / 2 * 2).coerceIn(0, height - 2)
+            val dirtyBottom = (((lyricsBottom + 1) / 2) * 2).coerceIn(dirtyTop + 2, height)
+            val dirtyHeight = dirtyBottom - dirtyTop
+            val centerY = (dirtyTop + dirtyBottom) * 0.5f
+            val edgeFadePx = (height * 100f) / 1280f
+
+            val baseYuv = bitmapToYuv420(baseBitmap, width, height)
+            val ySize = width * height
+            val uvSize = ySize / 4
+            val cachedY = baseYuv.y.copyOf()
+            val cachedU = baseYuv.u.copyOf()
+            val cachedV = baseYuv.v.copyOf()
+
+            compositeBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(compositeBitmap)
+            val bandRect = Rect(0, dirtyTop, width, dirtyBottom)
+            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val dirtyPixels = IntArray(width * dirtyHeight)
+
+            var lastRenderedPos = Float.NaN
+
+            return encodeVideoWithProvider(
+                durationMs = durationMs,
+                width = width,
+                height = height,
+                fps = fps,
+                accentColor = accentColor,
+                audioFile = audioFile,
+                audioStartMs = audioStartMs,
+                outputFile = outputFile,
+            ) { timeMs, frameY, frameU, frameV ->
+                var segIdx = lineSpecs.lastIndex
+                for (i in lineSpecs.indices) {
+                    if (timeMs < lineSpecs[i].endMs) {
+                        segIdx = i
+                        break
+                    }
+                }
+
+                val segStart = lineSpecs[segIdx].startMs
+                val segDur = max(1L, lineSpecs[segIdx].endMs - segStart)
+                val elapsed = max(0L, timeMs - segStart)
+                val transMs = min(540L, (segDur * 65L) / 100L).coerceAtLeast(180L)
+
+                val activePos = if (segIdx == 0) {
+                    0f
+                } else if (elapsed < transMs) {
+                    val rawT = (elapsed.toFloat() / transMs.toFloat()).coerceIn(0f, 1f)
+                    val inv = 1f - rawT
+                    val eased = 1f - inv * inv * inv * inv
+                    (segIdx - 1).toFloat() + eased
+                } else {
+                    segIdx.toFloat()
+                }
+
+                if (lastRenderedPos.isNaN() || abs(activePos - lastRenderedPos) > 0.0005f) {
+                    canvas.drawBitmap(baseBitmap, bandRect, bandRect, null)
+
+                    val floorIdx = floor(activePos).toInt().coerceIn(0, lineCenters.lastIndex)
+                    val ceilIdx = min(floorIdx + 1, lineCenters.lastIndex)
+                    val frac = (activePos - floorIdx).coerceIn(0f, 1f)
+                    val cameraY = lineCenters[floorIdx] + (lineCenters[ceilIdx] - lineCenters[floorIdx]) * frac
+
+                    canvas.save()
+                    canvas.clipRect(0, dirtyTop, width, dirtyBottom)
+                    for (i in lineBitmaps.indices) {
+                        val bmp = lineBitmaps[i]
+                        val lineY = centerY + (lineCenters[i] - cameraY)
+                        if (lineY + bmp.height * 0.6f < dirtyTop || lineY - bmp.height * 0.6f > dirtyBottom) {
+                            continue
+                        }
+                        val dist = abs(i.toFloat() - activePos)
+                        val scale = 1.0f - dist.coerceAtMost(1.0f) * 0.11f
+                        val focusAlpha = if (dist <= 1f) {
+                            1.0f - dist * 0.62f
+                        } else {
+                            (0.38f - (dist - 1f) * 0.08f).coerceAtLeast(0.18f)
+                        }
+                        val topFade = ((lineY - dirtyTop) / edgeFadePx).coerceIn(0f, 1f)
+                        val botFade = ((dirtyBottom - lineY) / edgeFadePx).coerceIn(0f, 1f)
+                        val alpha = (focusAlpha * min(topFade, botFade) * 255f).roundToInt().coerceIn(0, 255)
+                        if (alpha <= 2) continue
+
+                        linePaint.alpha = alpha
+                        val pivotX = if (rtl) width - sideMargin else sideMargin
+                        val drawLeft = if (rtl) width - sideMargin - bmp.width else sideMargin
+                        val drawTop = lineY - bmp.height * 0.5f
+
+                        canvas.save()
+                        canvas.scale(scale, scale, pivotX, lineY)
+                        canvas.drawBitmap(bmp, drawLeft, drawTop, linePaint)
+                        canvas.restore()
+                    }
+                    canvas.restore()
+
+                    compositeBitmap.getPixels(dirtyPixels, 0, width, 0, dirtyTop, width, dirtyHeight)
+                    val halfW = width / 2
+                    for (localRow in 0 until dirtyHeight) {
+                        val row = dirtyTop + localRow
+                        val srcOff = localRow * width
+                        val yOff = row * width
+                        val isEvenRow = (row and 1) == 0
+                        val uvRowOff = (row / 2) * halfW
+                        for (col in 0 until width) {
+                            val px = dirtyPixels[srcOff + col]
+                            val r = (px ushr 16) and 0xFF
+                            val g = (px ushr 8) and 0xFF
+                            val b = px and 0xFF
+                            cachedY[yOff + col] = rgbToY(r, g, b).toByte()
+                            if (isEvenRow && (col and 1) == 0) {
+                                val uvIdx = uvRowOff + (col / 2)
+                                cachedU[uvIdx] = rgbToU(r, g, b).toByte()
+                                cachedV[uvIdx] = rgbToV(r, g, b).toByte()
+                            }
+                        }
+                    }
+                    lastRenderedPos = activePos
+                }
+
+                System.arraycopy(cachedY, 0, frameY, 0, ySize)
+                System.arraycopy(cachedU, 0, frameU, 0, uvSize)
+                System.arraycopy(cachedV, 0, frameV, 0, uvSize)
+            }
+        } finally {
+            runCatching { baseBitmap.recycle() }
+            runCatching { compositeBitmap?.recycle() }
+            for (bmp in lineBitmaps) {
+                runCatching { bmp.recycle() }
+            }
+        }
+    }
+
+    private fun renderCrossfadeStoryMp4(
         specs: List<FrameSpec>,
         durationMs: Long,
         width: Int,
@@ -164,7 +395,51 @@ object StoryVideoPlugin {
         outputFile: File,
     ): Boolean {
         val keyframes = specs.map { decodeToYuv420(it.path, width, height) }
+        val ySize = width * height
+        val uvSize = ySize / 4
 
+        return encodeVideoWithProvider(
+            durationMs = durationMs,
+            width = width,
+            height = height,
+            fps = fps,
+            accentColor = accentColor,
+            audioFile = audioFile,
+            audioStartMs = audioStartMs,
+            outputFile = outputFile,
+        ) { timeMs, frameY, frameU, frameV ->
+            var segIdx = specs.lastIndex
+            for (i in specs.indices) {
+                if (timeMs < specs[i].endMs) {
+                    segIdx = i
+                    break
+                }
+            }
+
+            val current = keyframes[segIdx]
+            val elapsedInSeg = timeMs - specs[segIdx].startMs
+            if (segIdx > 0 && elapsedInSeg in 0 until CROSSFADE_MS) {
+                val alpha = elapsedInSeg.toFloat() / CROSSFADE_MS.toFloat()
+                blendYuv(keyframes[segIdx - 1], current, alpha, frameY, frameU, frameV)
+            } else {
+                System.arraycopy(current.y, 0, frameY, 0, ySize)
+                System.arraycopy(current.u, 0, frameU, 0, uvSize)
+                System.arraycopy(current.v, 0, frameV, 0, uvSize)
+            }
+        }
+    }
+
+    private fun encodeVideoWithProvider(
+        durationMs: Long,
+        width: Int,
+        height: Int,
+        fps: Int,
+        accentColor: Int,
+        audioFile: File?,
+        audioStartMs: Long,
+        outputFile: File,
+        fillFrame: (timeMs: Long, y: ByteArray, u: ByteArray, v: ByteArray) -> Unit,
+    ): Boolean {
         val encodedAudio = if (audioFile != null) {
             runCatching { encodeAudioClip(audioFile, audioStartMs, durationMs) }.getOrNull()
         } else {
@@ -265,24 +540,7 @@ object StoryVideoPlugin {
                 val timeMs = (frameIdx.toLong() * 1000L) / fps
                 val ptsUs = (frameIdx.toLong() * 1_000_000L) / fps
 
-                var segIdx = specs.lastIndex
-                for (i in specs.indices) {
-                    if (timeMs < specs[i].endMs) {
-                        segIdx = i
-                        break
-                    }
-                }
-
-                val current = keyframes[segIdx]
-                val elapsedInSeg = timeMs - specs[segIdx].startMs
-                if (segIdx > 0 && elapsedInSeg in 0 until CROSSFADE_MS) {
-                    val alpha = elapsedInSeg.toFloat() / CROSSFADE_MS.toFloat()
-                    blendYuv(keyframes[segIdx - 1], current, alpha, frameY, frameU, frameV)
-                } else {
-                    System.arraycopy(current.y, 0, frameY, 0, ySize)
-                    System.arraycopy(current.u, 0, frameU, 0, uvSize)
-                    System.arraycopy(current.v, 0, frameV, 0, uvSize)
-                }
+                fillFrame(timeMs, frameY, frameU, frameV)
 
                 val progress = if (totalFrames > 1) {
                     frameIdx.toFloat() / (totalFrames - 1).toFloat()
@@ -385,10 +643,16 @@ object StoryVideoPlugin {
         } else {
             raw
         }
+        return try {
+            bitmapToYuv420(bitmap, width, height)
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
+    private fun bitmapToYuv420(bitmap: Bitmap, width: Int, height: Int): YuvFrame {
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        bitmap.recycle()
 
         val y = ByteArray(width * height)
         val u = ByteArray((width * height) / 4)

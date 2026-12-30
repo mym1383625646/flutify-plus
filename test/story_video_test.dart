@@ -4,6 +4,7 @@ import 'package:flutify_app/models/lyrics.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/services/lyrics/story_video_exporter.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyric_card_sheet.dart';
+import 'package:flutify_app/ui/widgets/track_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -202,12 +203,39 @@ void main() {
     }
 
     expect(tester.takeException(), isNull);
-    expect(find.byIcon(Icons.copy_all_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.send_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.copy_all_rounded), findsNothing);
+    expect(find.byIcon(Icons.send_rounded), findsNothing);
     await tester.tap(find.text('Story 9:16'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.textContaining('20 lines'), findsOneWidget);
     expect(find.text('• • •'), findsOneWidget);
+  });
+
+  testWidgets('TrackMenu exposes copyLyrics and sendLyricsToTelegram for shareable track', (
+    tester,
+  ) async {
+    const track = SpotifyTrack(
+      id: '4cOdK2wGLETKBW3PvgPWqT',
+      name: 'Sample',
+      uri: 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
+      durationMs: 180000,
+    );
+    late BuildContext captured;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            captured = context;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(TrackMenu.isAvailable(captured, track, TrackAction.copyLyrics), isTrue);
+    expect(
+      TrackMenu.isAvailable(captured, track, TrackAction.sendLyricsToTelegram),
+      isTrue,
+    );
   });
 }

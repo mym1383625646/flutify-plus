@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../l10n/l10n.dart';
@@ -12,10 +10,8 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../widgets/lyrics_keep_awake.dart';
 import '../../widgets/player_controls.dart';
-import 'lyrics/glass_icon_button.dart';
 import 'lyrics/lyric_card_sheet.dart';
 import 'lyrics/lyrics_backdrop.dart';
-import 'lyrics/lyrics_copy_telegram_actions.dart';
 import 'lyrics/lyrics_glass_controls.dart';
 import 'lyrics/lyrics_translation_controls.dart';
 import 'lyrics/lyrics_view.dart';
@@ -141,46 +137,13 @@ class _Header extends StatelessWidget {
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
-                if (track != null) ...[
-                  Positioned(
-                    top: LyricsTranslationButton.playerTapInset,
-                    left: -LyricsTranslationButton.playerTapInset,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GlassIconButton(
-                          icon: Icons.copy_all_rounded,
-                          size: 36,
-                          tapSize:
-                              36 + 2 * LyricsTranslationButton.playerTapInset,
-                          tooltip: context.l10n.lyricsCopyFull,
-                          onPressed: () => unawaited(
-                            copyFullLyricsWithFeedback(context, track!),
-                          ),
-                        ),
-                        GlassIconButton(
-                          icon: Icons.send_rounded,
-                          size: 36,
-                          tapSize:
-                              36 + 2 * LyricsTranslationButton.playerTapInset,
-                          tooltip: context.l10n.lyricsSendFullTelegram,
-                          onPressed: () => unawaited(
-                            sendFullLyricsToTelegramWithFeedback(
-                              context,
-                              track!,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                if (track != null)
                   // Visible 40 chip: right edge on the card, bottom 6 above it.
                   const Positioned(
                     top: LyricsTranslationButton.playerTapInset,
                     right: -LyricsTranslationButton.playerTapInset,
                     child: LyricsTranslationButton.player(),
                   ),
-                ],
               ],
             ),
           ),

@@ -27,7 +27,6 @@ import '../../../widgets/cover_image.dart';
 import '../../../widgets/filter_pill.dart';
 import '../../../widgets/toast/app_toast.dart';
 import '../../../widgets/track_actions/telegram_send_action.dart';
-import 'lyrics_copy_telegram_actions.dart';
 
 enum LyricCardFormat { card, story }
 
@@ -92,6 +91,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
 
   final GlobalKey _cardKey = GlobalKey();
   final GlobalKey _storyKey = GlobalKey();
+  final GlobalKey _lineCaptureKey = GlobalKey();
   final ScrollController _listController = ScrollController();
   LyricCardFormat _format = LyricCardFormat.card;
   LyricCardStyle _style = LyricCardStyle.hyperGlass;
@@ -100,7 +100,8 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
   int _activeLineIndex = 0;
   bool _hasSyncedActiveLine = false;
   bool _includeAudio = true;
-  int? _captureActiveLineIdx;
+  bool _captureHideLyrics = false;
+  int? _captureLineStripIdx;
   String? _exportStatusText;
   Color? _coverColor;
   bool _loading = false;
@@ -364,9 +365,12 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     if (_exporting || _selectedTexts.isEmpty) return;
     final l10n = context.l10n;
     final plan = _storyPlan;
+    final selectedTexts = _selectedTexts;
     final downloads = _readDownloads();
     final palette = _CardPalette.fromCover(_coverColor);
-    final frameEntries = <({File file, int startMs, int endMs})>[];
+    final isRtl = containsRtlCharacters(selectedTexts.join('\n'));
+    File? baseFile;
+    final lineEntries = <({File file, int startMs, int endMs})>[];
 
     setState(() {
       _exporting = true;
@@ -384,43 +388,71 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
       );
 
       if (!mounted) return;
-      setState(() => _exportStatusText = l10n.lyricCardStoryRendering);
-
       final shareDir = await ensureShareCacheDir();
       final stamp = DateTime.now().microsecondsSinceEpoch;
-      for (var k = 0; k < plan.segments.length; k++) {
+
+      // 1. Capture pure base frame (background + cover/header + footer, no lyrics).
+      setState(() {
+        _exportStatusText = l10n.lyricCardStoryRendering;
+        _captureHideLyrics = true;
+        _captureLineStripIdx = null;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+      final basePng = await captureWidgetPng(_storyKey, pixelRatio: 2.0);
+      if (basePng == null) {
+        throw StateError('Failed to capture story base frame');
+      }
+      baseFile = File(
+        '${shareDir.path}${Platform.pathSeparator}story_base_$stamp.png',
+      );
+      await baseFile.writeAsBytes(basePng, flush: true);
+
+      // 2. Capture each selected lyric line as a crisp transparent PNG strip.
+      for (var k = 0; k < plan.segments.length && k < selectedTexts.length; k++) {
         if (!mounted) return;
-        setState(() => _captureActiveLineIdx = k);
+        setState(() => _captureLineStripIdx = k);
         await WidgetsBinding.instance.endOfFrame;
-        final png = await captureWidgetPng(_storyKey, pixelRatio: 2.0);
-        if (png == null) {
-          throw StateError('Failed to capture story frame $k');
-        }
-        final frameFile = File(
-          '${shareDir.path}${Platform.pathSeparator}story_frame_${stamp}_$k.png',
+        final linePng = await captureWidgetPng(
+          _lineCaptureKey,
+          pixelRatio: 2.0,
         );
-        await frameFile.writeAsBytes(png, flush: true);
+        if (linePng == null) {
+          throw StateError('Failed to capture story line $k');
+        }
+        final lineFile = File(
+          '${shareDir.path}${Platform.pathSeparator}story_line_${stamp}_$k.png',
+        );
+        await lineFile.writeAsBytes(linePng, flush: true);
         final seg = plan.segments[k];
-        frameEntries.add((
-          file: frameFile,
+        lineEntries.add((
+          file: lineFile,
           startMs: seg.startMs,
           endMs: seg.endMs,
         ));
       }
 
       if (mounted) {
-        setState(() => _captureActiveLineIdx = null);
+        setState(() {
+          _captureHideLyrics = false;
+          _captureLineStripIdx = null;
+        });
       }
 
-      final rendered = await renderStoryVideoNative(
-        frames: frameEntries,
+      final rendered = await renderLayeredStoryVideoNative(
+        baseFrameFile: baseFile,
+        lineFrames: lineEntries,
         durationMs: plan.durationMs,
         accentColor: palette.accent.toARGB32(),
         outputFileName: storyVideoFileName(widget.track.name),
+        rtl: isRtl,
+        lyricsTop: _style == LyricCardStyle.vinylStudio ? 390 : 295,
+        lyricsBottom: 1085,
         audioFile: audio.file,
         audioStartMs: audio.audioStartMs,
         audioEndMs: audio.audioEndMs,
       );
+      baseFile = null;
+      lineEntries.clear();
 
       if (!mounted) return;
       if (instagramStory) {
@@ -436,7 +468,12 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
         );
       }
     } catch (_) {
-      for (final f in frameEntries) {
+      try {
+        if (baseFile != null && await baseFile.exists()) {
+          await baseFile.delete();
+        }
+      } catch (_) {}
+      for (final f in lineEntries) {
         try {
           if (await f.file.exists()) await f.file.delete();
         } catch (_) {}
@@ -452,25 +489,12 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
     } finally {
       if (mounted) {
         setState(() {
-          _captureActiveLineIdx = null;
+          _captureHideLyrics = false;
+          _captureLineStripIdx = null;
           _exporting = false;
           _exportStatusText = null;
         });
       }
-    }
-  }
-
-  Future<void> _sendFullLyricsToTelegram() async {
-    if (_sendingTelegram || _lines.isEmpty) return;
-    setState(() => _sendingTelegram = true);
-    try {
-      await sendFullLyricsToTelegramWithFeedback(
-        context,
-        widget.track,
-        lines: _lines,
-      );
-    } finally {
-      if (mounted) setState(() => _sendingTelegram = false);
     }
   }
 
@@ -526,7 +550,31 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
 
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.88,
-      child: Column(
+      child: Stack(
+        children: [
+          if (_captureLineStripIdx != null &&
+              _captureLineStripIdx! < _selectedTexts.length)
+            Positioned(
+              left: 0,
+              top: 0,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.01,
+                  child: SizedBox(
+                    width: 304,
+                    child: RepaintBoundary(
+                      key: _lineCaptureKey,
+                      child: _StoryLineStrip(
+                        text: _selectedTexts[_captureLineStripIdx!],
+                        style: _style,
+                        rtl: containsRtlCharacters(_selectedTexts.join('\n')),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 8, 6),
@@ -540,26 +588,6 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                     ),
                   ),
                 ),
-                if (_lines.isNotEmpty) ...[
-                  IconButton(
-                    icon: const Icon(Icons.copy_all_rounded, size: 22),
-                    tooltip: l10n.lyricsCopyFull,
-                    onPressed: () => unawaited(
-                      copyFullLyricsWithFeedback(
-                        context,
-                        widget.track,
-                        lines: _lines,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.send_rounded, size: 20),
-                    tooltip: l10n.lyricsSendFullTelegram,
-                    onPressed: _sendingTelegram
-                        ? null
-                        : () => unawaited(_sendFullLyricsToTelegram()),
-                  ),
-                ],
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
                   onPressed: () => Navigator.pop(context),
@@ -647,7 +675,7 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                                   lines: _selectedTexts,
                                   style: _style,
                                   coverColor: _coverColor,
-                                  activeLineIndex: _captureActiveLineIdx,
+                                  hideLyrics: _captureHideLyrics,
                                 ),
                               ),
                             ),
@@ -967,6 +995,8 @@ class _LyricCardSheetState extends State<LyricCardSheet> {
                     ),
             ),
           ],
+        ],
+      ),
         ],
       ),
     );
@@ -1523,12 +1553,48 @@ class _LyricCardPreview extends StatelessWidget {
   );
 }
 
+class _StoryLineStrip extends StatelessWidget {
+  final String text;
+  final LyricCardStyle style;
+  final bool rtl;
+
+  const _StoryLineStrip({
+    required this.text,
+    required this.style,
+    required this.rtl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isPaper = style == LyricCardStyle.minimalPaper;
+    final fg = isPaper ? const Color(0xFF18181C) : Colors.white;
+    return Directionality(
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Text(
+          text,
+          textAlign: rtl ? TextAlign.right : TextAlign.left,
+          style: TextStyle(
+            color: fg,
+            fontSize: 22.5,
+            height: 1.38,
+            fontWeight: FontWeight.w800,
+            fontFamilyFallback: MD3ETypography.fontFamilyFallback,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StoryCardCanvas extends StatelessWidget {
   final SpotifyTrack track;
   final List<String> lines;
   final LyricCardStyle style;
   final Color? coverColor;
   final int? activeLineIndex;
+  final bool hideLyrics;
 
   const _StoryCardCanvas({
     required this.track,
@@ -1536,6 +1602,7 @@ class _StoryCardCanvas extends StatelessWidget {
     required this.style,
     required this.coverColor,
     this.activeLineIndex,
+    this.hideLyrics = false,
   });
 
   Widget _storyLyricsBlock({
@@ -1893,9 +1960,12 @@ class _StoryCardCanvas extends StatelessWidget {
                     subColor: sub,
                     accentColor: palette.accent,
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                  if (hideLyrics)
+                    const Spacer()
+                  else
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Center(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,

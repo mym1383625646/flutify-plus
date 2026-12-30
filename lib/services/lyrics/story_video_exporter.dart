@@ -350,6 +350,76 @@ Future<({String path, bool hasAudio})> renderStoryVideoNative({
   }
 }
 
+/// Renders a 9:16 H.264/AAC Story MP4 with Apple-Music-style smooth 30fps
+/// gliding lyric transitions using a static base frame and per-line PNG strips.
+/// Cleans up temporary base and line PNG files in `finally`.
+Future<({String path, bool hasAudio})> renderLayeredStoryVideoNative({
+  required File baseFrameFile,
+  required List<({File file, int startMs, int endMs})> lineFrames,
+  required int durationMs,
+  required int accentColor,
+  required String outputFileName,
+  required bool rtl,
+  int lyricsTop = 295,
+  int lyricsBottom = 1085,
+  File? audioFile,
+  int audioStartMs = 0,
+  int audioEndMs = 0,
+  int width = 720,
+  int height = 1280,
+  int fps = 30,
+}) async {
+  final dir = await ensureShareCacheDir();
+  final safeName = outputFileName.endsWith('.mp4')
+      ? outputFileName
+      : '$outputFileName.mp4';
+  final outputFile = File(p.join(dir.path, safeName));
+  const channel = MethodChannel('flutify/story_video');
+
+  try {
+    final result = await channel.invokeMapMethod<String, dynamic>(
+      'renderStoryVideo',
+      {
+        'baseFramePath': baseFrameFile.path,
+        'lineFrames': [
+          for (final f in lineFrames)
+            {'path': f.file.path, 'startMs': f.startMs, 'endMs': f.endMs},
+        ],
+        'durationMs': durationMs,
+        'width': width,
+        'height': height,
+        'fps': fps,
+        'accentColor': accentColor,
+        'rtl': rtl,
+        'lyricsTop': lyricsTop,
+        'lyricsBottom': lyricsBottom,
+        if (audioFile != null) 'audioPath': audioFile.path,
+        'audioStartMs': audioStartMs,
+        'audioEndMs': audioEndMs,
+        'outputPath': outputFile.path,
+      },
+    );
+    final path = result?['path'] as String?;
+    if (path == null || path.isEmpty) {
+      throw StateError('Story video renderer returned empty path');
+    }
+    return (path: path, hasAudio: result?['hasAudio'] == true);
+  } finally {
+    try {
+      if (await baseFrameFile.exists()) {
+        await baseFrameFile.delete();
+      }
+    } catch (_) {}
+    for (final f in lineFrames) {
+      try {
+        if (await f.file.exists()) {
+          await f.file.delete();
+        }
+      } catch (_) {}
+    }
+  }
+}
+
 /// Shares a rendered MP4 Story video via Android's standard share sheet.
 Future<void> shareStoryVideoAndroid(String mp4Path, {String? text}) async {
   const channel = MethodChannel('flutify/share');

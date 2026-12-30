@@ -12,6 +12,7 @@ import '../../providers/playback_provider.dart';
 import '../../providers/sleep_timer_provider.dart';
 import '../../theme/flutify_tokens.dart';
 import '../navigation/app_routes.dart';
+import '../screens/player/lyrics/lyrics_copy_telegram_actions.dart';
 import '../shell/shell_breakpoints.dart';
 import 'cover_image.dart';
 import 'create_playlist_dialog.dart';
@@ -43,7 +44,9 @@ enum TrackAction {
   radio(SingleActivator(LogicalKeyboardKey.keyR), 'R'),
   credits(null, null),
   share(SingleActivator(LogicalKeyboardKey.keyS), 'S'),
-  sendToTelegram(null, null);
+  sendToTelegram(null, null),
+  copyLyrics(null, null),
+  sendLyricsToTelegram(null, null);
 
   /// Hotkey while hovering a track row; null for none.
   final SingleActivator? activator;
@@ -125,6 +128,8 @@ class TrackMenu {
           !TrackMenuScope.hidesNavigation(context),
     TrackAction.share => ShareTarget.track(track).isShareable,
     TrackAction.sendToTelegram => ShareTarget.track(track).isShareable,
+    TrackAction.copyLyrics => track.id.isNotEmpty,
+    TrackAction.sendLyricsToTelegram => ShareTarget.track(track).isShareable,
     TrackAction.download =>
       track.id.isNotEmpty && context.read<DownloadsProvider?>() != null,
     TrackAction.removeCache =>
@@ -228,6 +233,18 @@ class TrackMenu {
           TrackAction.sendToTelegram,
           Icons.send_rounded,
           l10n.trackSendToTelegram,
+        ),
+      if (has(TrackAction.copyLyrics))
+        item(
+          TrackAction.copyLyrics,
+          Icons.copy_all_rounded,
+          l10n.lyricsCopyFull,
+        ),
+      if (has(TrackAction.sendLyricsToTelegram))
+        item(
+          TrackAction.sendLyricsToTelegram,
+          Icons.lyrics_outlined,
+          l10n.lyricsSendFullTelegram,
         ),
       if (onConnect != null) ...[
         DesktopMenu.divider,
@@ -412,6 +429,18 @@ class TrackMenu {
           Icons.send_rounded,
           l10n.trackSendToTelegram,
         ),
+      if (has(TrackAction.copyLyrics))
+        MobileMenu.item(
+          TrackAction.copyLyrics,
+          Icons.copy_all_rounded,
+          l10n.lyricsCopyFull,
+        ),
+      if (has(TrackAction.sendLyricsToTelegram))
+        MobileMenu.item(
+          TrackAction.sendLyricsToTelegram,
+          Icons.lyrics_outlined,
+          l10n.lyricsSendFullTelegram,
+        ),
       if (onConnect != null) ...[
         MobileMenu.divider,
         MobileMenu.item<Object>(
@@ -541,6 +570,18 @@ class TrackMenu {
             TrackAction.sendToTelegram,
             Icons.send_rounded,
             l10n.trackSendToTelegram,
+          ),
+        if (has(TrackAction.copyLyrics))
+          MobileMenu.item(
+            TrackAction.copyLyrics,
+            Icons.copy_all_rounded,
+            l10n.lyricsCopyFull,
+          ),
+        if (has(TrackAction.sendLyricsToTelegram))
+          MobileMenu.item(
+            TrackAction.sendLyricsToTelegram,
+            Icons.lyrics_outlined,
+            l10n.lyricsSendFullTelegram,
           ),
         if (onConnect != null) ...[
           MobileMenu.divider,
@@ -720,6 +761,10 @@ class TrackMenu {
         await ShareSheet.show(context, ShareTarget.track(track));
       case TrackAction.sendToTelegram:
         await sendTrackToTelegramWithFeedback(context, track);
+      case TrackAction.copyLyrics:
+        await copyFullLyricsWithFeedback(context, track);
+      case TrackAction.sendLyricsToTelegram:
+        await sendFullLyricsToTelegramWithFeedback(context, track);
     }
   }
 

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,7 +16,6 @@ import 'immersive_lyrics_screen.dart';
 import 'lyrics/glass_icon_button.dart';
 import 'lyrics/lyric_card_sheet.dart';
 import 'lyrics/lyrics_backdrop.dart';
-import 'lyrics/lyrics_copy_telegram_actions.dart';
 import 'lyrics/lyrics_translation_controls.dart';
 import 'lyrics/lyrics_view.dart';
 import 'player_destinations_sheet.dart';
@@ -284,23 +281,6 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
           tapSize: 36 + 2 * LyricsTranslationButton.playerTapInset,
           tooltip: context.l10n.lyricCardShare,
           onPressed: () => LyricCardSheet.show(context, track: widget.track),
-        ),
-        GlassIconButton(
-          icon: Icons.copy_all_rounded,
-          size: 36,
-          tapSize: 36 + 2 * LyricsTranslationButton.playerTapInset,
-          tooltip: context.l10n.lyricsCopyFull,
-          onPressed: () =>
-              unawaited(copyFullLyricsWithFeedback(context, widget.track)),
-        ),
-        GlassIconButton(
-          icon: Icons.send_rounded,
-          size: 36,
-          tapSize: 36 + 2 * LyricsTranslationButton.playerTapInset,
-          tooltip: context.l10n.lyricsSendFullTelegram,
-          onPressed: () => unawaited(
-            sendFullLyricsToTelegramWithFeedback(context, widget.track),
-          ),
         ),
         const LyricsTranslationButton.player(),
         if (desktop) ?superLyrics,

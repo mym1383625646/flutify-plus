@@ -13,6 +13,7 @@ import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
 import '../../providers/sleep_timer_provider.dart';
 import '../navigation/app_routes.dart';
+import '../screens/player/lyrics/lyrics_copy_telegram_actions.dart';
 import 'app_modal.dart';
 import 'cover_image.dart';
 import 'create_playlist_dialog.dart';
@@ -272,6 +273,30 @@ class TrackOptionsSheet extends StatelessWidget {
                   if (hostContext.mounted) {
                     unawaited(
                       sendTrackToTelegramWithFeedback(hostContext, track),
+                    );
+                  }
+                },
+              ),
+            if (track.id.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.copy_all_rounded),
+                title: Text(l10n.lyricsCopyFull),
+                onTap: () {
+                  Navigator.pop(context);
+                  if (hostContext.mounted) {
+                    unawaited(copyFullLyricsWithFeedback(hostContext, track));
+                  }
+                },
+              ),
+            if (_share.isShareable)
+              ListTile(
+                leading: const Icon(Icons.lyrics_outlined),
+                title: Text(l10n.lyricsSendFullTelegram),
+                onTap: () {
+                  Navigator.pop(context);
+                  if (hostContext.mounted) {
+                    unawaited(
+                      sendFullLyricsToTelegramWithFeedback(hostContext, track),
                     );
                   }
                 },
