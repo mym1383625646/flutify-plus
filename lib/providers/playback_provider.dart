@@ -327,6 +327,8 @@ class PlaybackProvider extends ChangeNotifier
   /// How long after such a failure coming back still reloads the track. A
   /// track that failed long ago should not start by itself.
   static const Duration retryOnResumeWindow = Duration(minutes: 15);
+  static const Duration defaultStallTimeout = Duration(seconds: 18);
+  static const int maxAutoStallRecoveries = 2;
 
   void _armRetryOnResume(String trackId) {
     // Only Android cuts off the network of a backgrounded app; on desktop a
@@ -382,6 +384,10 @@ class PlaybackProvider extends ChangeNotifier
   ProcessingState? _lastProcessingState;
   AppLifecycleListener? _lifecycle;
   Timer? _positionWatchdog;
+  Timer? _stallWatchdog;
+  final Duration _stallTimeout;
+  int _stallRecoveries = 0;
+  Duration _lastAdvancedPosition = Duration.zero;
   DateTime _lastPositionEventAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _disposed = false;
 
@@ -398,8 +404,10 @@ class PlaybackProvider extends ChangeNotifier
     this.sessionStore,
     this.regionGate,
     SpotifyRepeatMode? defaultRepeatMode,
+    Duration stallTimeout = defaultStallTimeout,
   }) : _audio = audio,
        _random = random ?? Random(),
+       _stallTimeout = stallTimeout,
        _pauseAfterFailures = _storage.pauseAfterFailures,
        _autoplay = _storage.autoplay,
        _smartPrevious = _storage.smartPrevious {
@@ -782,6 +790,7 @@ class PlaybackProvider extends ChangeNotifier
     ++_playIntent;
     ++_loadGeneration;
     _cancelRetry();
+    _cancelStallWatchdog();
     _clearPendingPick();
     _loadSeenInBackground = false;
     _clearRetryOnResume();
@@ -880,6 +889,7 @@ class PlaybackProvider extends ChangeNotifier
         _isPlaying = playing;
         _isBuffering = buffering;
         _syncPositionWatchdog();
+        _syncStallWatchdog();
         notifyListeners();
       }
 
@@ -902,6 +912,15 @@ class PlaybackProvider extends ChangeNotifier
         ? _duration
         : (pos < Duration.zero ? Duration.zero : pos);
     positionNotifier.value = clamped;
+    if (clamped > _lastAdvancedPosition &&
+        (clamped - _lastAdvancedPosition) >= const Duration(seconds: 2)) {
+      _lastAdvancedPosition = clamped;
+      _stallRecoveries = 0;
+      if (_stallWatchdog != null) {
+        _cancelStallWatchdog();
+        _syncStallWatchdog();
+      }
+    }
     if (_volumeCtrl.fadeSeconds > 0) _volumeCtrl.updateFade(clamped, _duration);
     if ((clamped - _savedPosition).abs() >= _positionSaveInterval) {
       _scheduleSave();
@@ -995,6 +1014,64 @@ class PlaybackProvider extends ChangeNotifier
         _syncPositionFromEngine();
       }
     });
+  }
+
+  void _cancelStallWatchdog() {
+    _stallWatchdog?.cancel();
+    _stallWatchdog = null;
+  }
+
+  /// Watches for a silent buffering freeze (common when a VPN drops a socket
+  /// without sending FIN/RST) and automatically reloads from the exact saved
+  /// position.
+  void _syncStallWatchdog() {
+    if (_disposed ||
+        !_isBuffering ||
+        !_isPlaying ||
+        _isLoadingTrack ||
+        _loadedTrackId == null ||
+        _currentTrack == null ||
+        _loadedTrackId != _currentTrack!.id ||
+        !_audio.hasSource) {
+      _cancelStallWatchdog();
+      return;
+    }
+    _stallWatchdog ??= Timer(_stallTimeout, _onPlaybackStalled);
+  }
+
+  void _onPlaybackStalled() {
+    _stallWatchdog = null;
+    if (_disposed ||
+        !_isBuffering ||
+        !_isPlaying ||
+        _isLoadingTrack ||
+        _currentTrack == null ||
+        _loadedTrackId != _currentTrack!.id) {
+      return;
+    }
+    final track = _currentTrack!;
+    _loadedTrackId = null;
+    _resumeAt = positionNotifier.value;
+    final err = TimeoutException('Playback buffering stalled');
+    if (_stallRecoveries < maxAutoStallRecoveries) {
+      _stallRecoveries++;
+      debugPrint(
+        '[playback] buffering stalled at ${_resumeAt!.inSeconds}s, '
+        'auto-recovering ($_stallRecoveries/$maxAutoStallRecoveries)',
+      );
+      unawaited(_playAudio(track, connectionError: err));
+    } else {
+      unawaited(
+        _handleLoadFailure(
+          track,
+          TrackPlaybackException(
+            TrackPlaybackFailure.network,
+            'Playback stalled',
+            err,
+          ),
+        ),
+      );
+    }
   }
 
   void _handleTrackEnded() {
@@ -1114,6 +1191,9 @@ class PlaybackProvider extends ChangeNotifier
     _releaseCurrentAudio();
     _nextCycleOrder = null;
     _loadedTrackId = null;
+    _cancelStallWatchdog();
+    _stallRecoveries = 0;
+    _lastAdvancedPosition = startAt ?? Duration.zero;
     _syncPositionWatchdog();
     _currentTrack = track;
     _duration = Duration(milliseconds: track.durationMs);
@@ -1574,6 +1654,24 @@ class PlaybackProvider extends ChangeNotifier
     if (_playbackError == null) return;
     _playbackError = null;
     notifyListeners();
+  }
+
+  /// Immediately clears any playback error/backoff and reloads or resumes
+  /// the current track from its exact saved position.
+  Future<void> resumeOrReconnect() async {
+    final track = _currentTrack;
+    if (track == null || _disposed) return;
+    _cancelRetry();
+    _cancelStallWatchdog();
+    _clearPendingPick();
+    _clearRetryOnResume();
+    _retry.resetForNewAttempt();
+    _stallRecoveries = 0;
+    _playbackError = null;
+    _resumeAt = positionNotifier.value;
+    _loadedTrackId = null;
+    notifyListeners();
+    await _playAudio(track);
   }
 
   // ---------------------------------------------------------------------------
@@ -2532,6 +2630,7 @@ class PlaybackProvider extends ChangeNotifier
     ++_playIntent;
     ++_loadGeneration;
     _cancelRetry();
+    _cancelStallWatchdog();
     _clearPendingPick();
     _clearRetryOnResume();
     _isLoadingTrack = false;
@@ -2722,6 +2821,7 @@ class PlaybackProvider extends ChangeNotifier
     _clearRetryOnResume();
     _positionWatchdog?.cancel();
     _positionWatchdog = null;
+    _cancelStallWatchdog();
     _lifecycle?.dispose();
     _lifecycle = null;
     if (identical(regionGate?.onNetworkChanged, _onRegionNetworkChanged)) {

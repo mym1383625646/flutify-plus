@@ -2000,5 +2000,8 @@
   "lyricCardStoryReady": "限時動態影片已產生",
   "lyricCardStoryProgress": "正在算圖限時動態 · {percent}%",
   "lyricCardStoryEtaSeconds": "預計剩餘 {seconds} 秒",
-  "lyricCardStoryBgHint": "算圖期間可離開此畫面，背景會繼續完成"
+  "lyricCardStoryBgHint": "算圖期間可離開此畫面，背景會繼續完成",
+  "playbackPausedInterrupted": "播放已暫停，網路連線中斷",
+  "playbackResumeAction": "繼續播放",
+  "playbackResumeNow": "立即重試"
 }

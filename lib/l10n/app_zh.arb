@@ -2854,5 +2854,8 @@
       }
     }
   },
-  "lyricCardStoryBgHint": "渲染期间可离开此页面，后台会继续完成"
+  "lyricCardStoryBgHint": "渲染期间可离开此页面，后台会继续完成",
+  "playbackPausedInterrupted": "播放已暂停，网络连接中断",
+  "playbackResumeAction": "继续播放",
+  "playbackResumeNow": "立即重试"
 }

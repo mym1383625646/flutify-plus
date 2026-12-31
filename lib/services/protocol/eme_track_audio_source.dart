@@ -494,7 +494,8 @@ class EmeTrackAudioSource implements TrackAudioSource, AudioCacheStore {
           // Smaller first segment: starting playback only needs the init
           // segment + first media segment
           segmentBytes: _kMinBytesToPlay,
-          connections: 2,
+          connections: 3,
+          maxAttemptsPerSegment: 5,
           onContiguous: (got, total) {
             registration.expectedTotal = total;
             registration.report(got);

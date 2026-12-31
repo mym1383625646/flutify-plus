@@ -28,6 +28,7 @@ import 'shell/desktop/window_frame.dart';
 import 'widgets/freeze_when_covered.dart';
 import 'widgets/hyper_surface.dart';
 import 'widgets/lyric_bridge_binding.dart';
+import 'widgets/playback_recovery_overlay.dart';
 import 'widgets/playlist_sync_prompt.dart';
 import 'widgets/story_render_progress_overlay.dart';
 import 'widgets/super_screen/super_screen_display_prompt.dart';
@@ -117,7 +118,9 @@ class _FlutifyMaterialAppState extends State<FlutifyMaterialApp> {
         final media = MediaQuery.of(context);
         final content = WindowFrame(
           child: HyperGlassWarmup(
-            child: StoryRenderProgressOverlay(child: child!),
+            child: StoryRenderProgressOverlay(
+              child: PlaybackRecoveryOverlay(child: child!),
+            ),
           ),
         );
         return M3ETheme(

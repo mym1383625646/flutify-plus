@@ -1716,5 +1716,8 @@
   "lyricCardStoryReady": "ストーリー動画が完成しました",
   "lyricCardStoryProgress": "ストーリー書き出し中 · {percent}%",
   "lyricCardStoryEtaSeconds": "残り約 {seconds} 秒",
-  "lyricCardStoryBgHint": "書き出し中にこの画面を閉じても処理は続行されます"
+  "lyricCardStoryBgHint": "書き出し中にこの画面を閉じても処理は続行されます",
+  "playbackPausedInterrupted": "再生が一時停止しました（接続が中断されました）",
+  "playbackResumeAction": "再開",
+  "playbackResumeNow": "今すぐ再試行"
 }

@@ -4,13 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
-import '../../models/playback_retry.dart';
 import '../../models/track_playback_exception.dart';
 import '../../providers/playback_provider.dart';
 import '../../services/audio/audio_engine.dart';
 import '../../services/auth/login_region_check.dart';
 import '../../services/eme/fairplay.dart';
-import '../../services/network/network_failure.dart';
 import '../navigation/app_routes.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/web_login_screen.dart';
@@ -40,53 +38,19 @@ class PlaybackErrorListener extends StatefulWidget {
 
 class _PlaybackErrorListenerState extends State<PlaybackErrorListener> {
   StreamSubscription<PlaybackError>? _subscription;
-  late PlaybackProvider _playback;
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _retryToast;
 
   @override
   void initState() {
     super.initState();
-    _playback = context.read<PlaybackProvider>();
-    _subscription = _playback.playbackErrors.listen(_show);
-    _playback.retryNotifier.addListener(_showRetry);
+    _subscription = context.read<PlaybackProvider>().playbackErrors.listen(
+      _show,
+    );
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
-    _playback.retryNotifier.removeListener(_showRetry);
     super.dispose();
-  }
-
-  void _showRetry() {
-    if (!mounted) return;
-    _retryToast?.close();
-    _retryToast = null;
-    final retry = _playback.retryNotifier.value;
-    if (retry == null) return;
-    final l10n = context.l10n;
-    final total = retry.throttled
-        ? PlaybackRetry.throttleLimit
-        : PlaybackRetry.limit;
-    final seconds = retry.delay.inSeconds;
-    final String message;
-    if (!retry.waiting) {
-      message = l10n.playbackRetryRunning(retry.attempt, total);
-    } else if (retry.throttled) {
-      message = l10n.playbackRetryThrottled(retry.attempt, total, seconds);
-    } else {
-      message = l10n.playbackRetryWaiting(retry.attempt, total, seconds);
-    }
-    _retryToast = AppToast.show(
-      context,
-      message,
-      icon: retry.throttled ? Icons.schedule_rounded : Icons.wifi_off_rounded,
-      actionLabel: l10n.commonCancel,
-      onAction: _playback.pause,
-      duration: retry.waiting
-          ? retry.delay + const Duration(seconds: 1)
-          : const Duration(minutes: 1),
-    );
   }
 
   /// Opens the unified sign-in page (web sign-in + seamless desktop
@@ -109,6 +73,12 @@ class _PlaybackErrorListenerState extends State<PlaybackErrorListener> {
     // `正在重试` banner already explains it): skip the error toast this time
     // so a dropped stream does not cover the retry banner.
     if (error.retryable) return;
+    // Recoverable network / stall / rate-limit errors are surfaced by the
+    // root-level PlaybackRecoveryOverlay (visible even over full-screen player
+    // and lyrics) with a 1-tap Resume button.
+    if (error.kind == TrackPlaybackFailure.network && !_isDrmMissing(error)) {
+      return;
+    }
     final l10n = context.l10n;
     final track = error.track.name;
     final playback = context.read<PlaybackProvider>();
@@ -178,15 +148,6 @@ class _PlaybackErrorListenerState extends State<PlaybackErrorListener> {
           unawaited(playback.togglePlayPause());
         },
       ),
-      // Spotify kept rate-limiting license requests until the automatic
-      // retries ran out: checking the network would not help, waiting does
-      TrackPlaybackFailure.network when _isRateLimited(error) => (
-        l10n.playbackErrorThrottled(track),
-        Icons.schedule_rounded,
-        ToastTone.warning,
-        l10n.commonRetry,
-        playback.togglePlayPause,
-      ),
       TrackPlaybackFailure.network => (
         l10n.playbackErrorNetwork(track),
         Icons.wifi_off_rounded,
@@ -240,10 +201,6 @@ class _PlaybackErrorListenerState extends State<PlaybackErrorListener> {
     final cause = error.exception.cause;
     return cause is EmePlaybackException && cause.isWidevineMissing;
   }
-
-  /// Whether this failure is Spotify rate-limiting DRM license requests.
-  bool _isRateLimited(PlaybackError error) =>
-      isLicenseThrottled(error.exception);
 
   @override
   Widget build(BuildContext context) => widget.child;

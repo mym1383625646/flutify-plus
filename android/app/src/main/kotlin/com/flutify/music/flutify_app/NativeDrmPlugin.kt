@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.drm.MediaDrmCallback
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.util.EventLogger
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
@@ -221,7 +222,9 @@ class NativeDrmPlugin(
                         .setConnectTimeoutMs(15_000)
                         .setReadTimeoutMs(35_000)
                         .setAllowCrossProtocolRedirects(true)
-                ).setDrmSessionManagerProvider { drmManager }
+                )
+                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(5))
+                    .setDrmSessionManagerProvider { drmManager }
             )
             // USAGE_MEDIA lets the system manage audio focus; audio-only
             // playback, so no screen wake lock
@@ -277,7 +280,7 @@ class NativeDrmPlugin(
         private fun post(url: String, body: ByteArray): ByteArray {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
-                readTimeout = 15000
+                readTimeout = 25000
                 requestMethod = "POST"
                 doOutput = true
                 setRequestProperty("Content-Type", "application/octet-stream")

@@ -41,6 +41,8 @@ class SegmentedDownload {
   final int segmentBytes;
   final int connections;
   final int maxAttemptsPerSegment;
+  final Duration requestTimeout;
+  final Duration retryBaseDelay;
 
   /// Contiguous available bytes changed (may be called on every chunk
   /// written).
@@ -54,7 +56,9 @@ class SegmentedDownload {
     this.headers = const {},
     this.segmentBytes = 512 * 1024,
     this.connections = 4,
-    this.maxAttemptsPerSegment = 3,
+    this.maxAttemptsPerSegment = 5,
+    this.requestTimeout = const Duration(seconds: 15),
+    this.retryBaseDelay = const Duration(milliseconds: 400),
   }) : assert(urls.isNotEmpty);
 
   late RandomAccessFile _raf;
@@ -151,7 +155,7 @@ class SegmentedDownload {
     await dest.parent.create(recursive: true);
     _raf = await dest.open(mode: FileMode.write);
     try {
-      final first = await _openRange(0, segmentBytes - 1);
+      final first = await _openInitialRange();
       if (first.statusCode == 200) {
         // No Range support: the whole file is written sequentially from this
         // one response
@@ -192,8 +196,43 @@ class SegmentedDownload {
     }
   }
 
+  Duration _backoffFor(int attempt) {
+    if (retryBaseDelay <= Duration.zero) return Duration.zero;
+    final ms = math.min(2500, retryBaseDelay.inMilliseconds * (attempt + 1));
+    return Duration(milliseconds: ms);
+  }
+
+  /// Opens the initial `bytes=0-…` request with CDN rotation and backoff so a
+  /// brief hiccup at track start does not abort playback immediately.
+  Future<http.StreamedResponse> _openInitialRange() async {
+    Object? lastError;
+    for (var attempt = 0; attempt < maxAttemptsPerSegment; attempt++) {
+      try {
+        final res = await _openRange(0, segmentBytes - 1);
+        if (res.statusCode == 200 || res.statusCode == 206) {
+          return res;
+        }
+        await res.stream.drain<void>();
+        final err = HttpException('分段请求 HTTP ${res.statusCode}');
+        lastError = err;
+        final retryable = res.statusCode == 429 || res.statusCode >= 500;
+        if (!retryable || attempt + 1 >= maxAttemptsPerSegment) {
+          throw err;
+        }
+      } catch (e) {
+        lastError = e;
+        if (attempt + 1 >= maxAttemptsPerSegment) rethrow;
+      }
+      final delay = _backoffFor(attempt);
+      if (delay > Duration.zero) {
+        await Future<void>.delayed(delay);
+      }
+    }
+    throw lastError ?? const HttpException('分段请求失败');
+  }
+
   /// Fetches segment [i]; on failure resumes from the position already
-  /// received and rotates the CDN.
+  /// received, waits briefly, and rotates the CDN.
   Future<void> _fetchSegment(int i) async {
     Object? lastError;
     for (var attempt = 0; attempt < maxAttemptsPerSegment; attempt++) {
@@ -212,13 +251,19 @@ class SegmentedDownload {
       } catch (e) {
         lastError = e;
       }
+      if (attempt + 1 < maxAttemptsPerSegment) {
+        final delay = _backoffFor(attempt);
+        if (delay > Duration.zero) {
+          await Future<void>.delayed(delay);
+        }
+      }
     }
     throw lastError ?? StateError('分段 $i 下载失败');
   }
 
   /// Writes the response body sequentially at segment [i]'s current position.
   Future<void> _consume(http.StreamedResponse res, int i) async {
-    await for (final chunk in res.stream) {
+    await for (final chunk in res.stream.timeout(requestTimeout)) {
       final offset = i * segmentBytes + _segmentGot[i];
       _segmentGot[i] += chunk.length;
       _writeChain = _writeChain.then((_) async {
@@ -246,7 +291,7 @@ class SegmentedDownload {
     final req = http.Request('GET', Uri.parse(url))
       ..headers.addAll(headers)
       ..headers['Range'] = 'bytes=$start-$end';
-    return client.send(req);
+    return client.send(req).timeout(requestTimeout);
   }
 
   static int? _totalFromContentRange(String? range) {

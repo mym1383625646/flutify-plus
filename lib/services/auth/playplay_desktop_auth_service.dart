@@ -29,7 +29,8 @@ class PlayPlayDesktopAuthService {
   static const String desktopClientId = '65b708073fc0480ea92a077233ca87bd';
   static const String desktopUserAgent =
       'Spotify/130100234 Win32_x86_64/0 (PC laptop)';
-  static const int _refreshMarginMs = 60 * 1000;
+  static const int _refreshMarginMs = 3 * 60 * 1000;
+  static const Duration _httpTimeout = Duration(seconds: 15);
 
   final AuthSessionStore _storage;
   final http.Client _client;
@@ -184,21 +185,23 @@ class PlayPlayDesktopAuthService {
         tokenUrl,
         nonce: nonce,
       );
-      final resp = await _client.post(
-        Uri.parse(tokenUrl),
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'DPoP': dpop,
-          'User-Agent': desktopUserAgent,
-        },
-        body: {
-          'grant_type': 'authorization_code',
-          'code': code,
-          'redirect_uri': redirectUri,
-          'client_id': desktopClientId,
-          'code_verifier': codeVerifier,
-        },
-      );
+      final resp = await _client
+          .post(
+            Uri.parse(tokenUrl),
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'DPoP': dpop,
+              'User-Agent': desktopUserAgent,
+            },
+            body: {
+              'grant_type': 'authorization_code',
+              'code': code,
+              'redirect_uri': redirectUri,
+              'client_id': desktopClientId,
+              'code_verifier': codeVerifier,
+            },
+          )
+          .timeout(_httpTimeout);
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         final access = data['access_token'] as String? ?? '';
@@ -324,19 +327,21 @@ class PlayPlayDesktopAuthService {
         lastAuthError = e.toString();
         rethrow;
       }
-      final resp = await _client.post(
-        Uri.parse(tokenUrl),
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'DPoP': dpop,
-          'User-Agent': desktopUserAgent,
-        },
-        body: {
-          'grant_type': 'refresh_token',
-          'refresh_token': refreshToken,
-          'client_id': desktopClientId,
-        },
-      );
+      final resp = await _client
+          .post(
+            Uri.parse(tokenUrl),
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'DPoP': dpop,
+              'User-Agent': desktopUserAgent,
+            },
+            body: {
+              'grant_type': 'refresh_token',
+              'refresh_token': refreshToken,
+              'client_id': desktopClientId,
+            },
+          )
+          .timeout(_httpTimeout);
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
         final access = data['access_token'] as String? ?? '';
@@ -403,15 +408,17 @@ class PlayPlayDesktopAuthService {
     ]);
     final pbReq = _concat([_pbVarint(1, 1), _pbBytes(2, clientData)]);
 
-    final resp = await _client.post(
-      Uri.parse('https://clienttoken.spotify.com/v1/clienttoken'),
-      headers: {
-        'Content-Type': 'application/x-protobuf',
-        'Accept': 'application/json',
-        'User-Agent': desktopUserAgent,
-      },
-      body: pbReq,
-    );
+    final resp = await _client
+        .post(
+          Uri.parse('https://clienttoken.spotify.com/v1/clienttoken'),
+          headers: {
+            'Content-Type': 'application/x-protobuf',
+            'Accept': 'application/json',
+            'User-Agent': desktopUserAgent,
+          },
+          body: pbReq,
+        )
+        .timeout(_httpTimeout);
     if (resp.statusCode != 200) {
       throw StateError('Desktop client-token HTTP ${resp.statusCode}');
     }

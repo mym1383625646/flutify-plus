@@ -44,6 +44,8 @@ class _PlayPlayHttpError implements Exception {
 class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   static const String _spclientHost = 'https://spclient.wg.spotify.com';
   static const int _spotifyOggHeaderSize = 0xA7;
+  static const Duration _apiTimeout = Duration(seconds: 12);
+  static const Duration _cdnTimeout = Duration(seconds: 30);
   static final Uint8List _playPlayToken = Uint8List.fromList([
     0x02,
     0x5E,
@@ -69,6 +71,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   final AudioQuality Function()? audioQuality;
   final OfflineAudioStore? offlineStore;
   final http.Client _client;
+  final Duration _cdnRetryDelay;
   final String cacheDirectory;
   final String Function()? cacheDirectoryProvider;
   final CacheLock _cacheLock;
@@ -119,8 +122,10 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     this.cacheDirectoryProvider,
     CacheLock? cacheLock,
     http.Client? client,
+    @visibleForTesting Duration cdnRetryDelay = const Duration(milliseconds: 500),
   }) : _cacheLock = cacheLock ?? CacheLock(),
-       _client = client ?? http.Client();
+       _client = client ?? http.Client(),
+       _cdnRetryDelay = cdnRetryDelay;
 
   String get _rootDir => cacheDirectoryProvider?.call() ?? cacheDirectory;
   Directory get _dir =>
@@ -402,9 +407,9 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
         return (file: targetFile, fileIdHex: fileIdHex, fmt: fmt);
       }
 
-      // 2. PlayPlay v5 key exchange + 3. Resolve CDN URL (fall back on 403/404)
+      // 2. PlayPlay v5 key exchange + 3. Resolve CDN URLs (fall back on 403/404)
       final Uint8List obfKey;
-      final String cdnUrl;
+      final List<String> cdnUrls;
       try {
         obfKey = await _exchangePlayPlayKey(
           fileIdHex,
@@ -412,7 +417,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
           clientToken: clientToken,
         );
         progress?.call(0.25);
-        cdnUrl = await _resolveCdnUrl(
+        cdnUrls = await _resolveCdnUrls(
           fileIdHex,
           accessToken: accessToken,
           clientToken: clientToken,
@@ -437,23 +442,14 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       final audioKey = await PlayPlayNativeFfi.extractAudioKey(obfKey);
       progress?.call(0.35);
 
-      final resp = await _client.get(
-        Uri.parse(cdnUrl),
-        headers: {'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent},
-      );
-      if (resp.statusCode != 200) {
-        throw TrackPlaybackException(
-          TrackPlaybackFailure.network,
-          'CDN 下载失败: HTTP ${resp.statusCode}',
-        );
-      }
+      final encryptedBytes = await _downloadEncryptedOgg(cdnUrls);
       progress?.call(0.85);
 
       // 4. Pure-Rust hardware AES-128-CTR decrypt (~4 ms) + strip 0xA7 Spotify Ogg header
       final dec = await PlayPlayNativeFfi.decryptRange(
         audioKey,
         0,
-        resp.bodyBytes,
+        encryptedBytes,
       );
       final oggBytes =
           (dec.length > _spotifyOggHeaderSize &&
@@ -530,17 +526,19 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       _pbBytes(2, _pbVarint(1, 52)), // AUDIO_FILES
     ]);
     final body = _pbBytes(2, ent);
-    final resp = await _client.post(
-      Uri.parse('$_spclientHost/extended-metadata/v0/extended-metadata'),
-      headers: {
-        'Authorization': 'Bearer $accessToken',
-        'client-token': clientToken,
-        'Content-Type': 'application/x-protobuf',
-        'Accept': 'application/x-protobuf',
-        'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent,
-      },
-      body: body,
-    );
+    final resp = await _client
+        .post(
+          Uri.parse('$_spclientHost/extended-metadata/v0/extended-metadata'),
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            'client-token': clientToken,
+            'Content-Type': 'application/x-protobuf',
+            'Accept': 'application/x-protobuf',
+            'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent,
+          },
+          body: body,
+        )
+        .timeout(_apiTimeout);
     if (resp.statusCode != 200) {
       throw _PlayPlayHttpError(
         resp.statusCode,
@@ -599,17 +597,19 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       _pbVarint(5, 1), // AUDIO_TRACK
       _pbVarint(6, ts),
     ]);
-    final resp = await _client.post(
-      Uri.parse('$_spclientHost/playplay/v1/key/$fileIdHex'),
-      headers: {
-        'Authorization': 'Bearer $accessToken',
-        'client-token': clientToken,
-        'Content-Type': 'application/x-protobuf',
-        'Accept': 'application/x-protobuf',
-        'User-Agent': 'Spotify/1.3.1.234 Win32_x86_64/0',
-      },
-      body: reqPb,
-    );
+    final resp = await _client
+        .post(
+          Uri.parse('$_spclientHost/playplay/v1/key/$fileIdHex'),
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            'client-token': clientToken,
+            'Content-Type': 'application/x-protobuf',
+            'Accept': 'application/x-protobuf',
+            'User-Agent': 'Spotify/1.3.1.234 Win32_x86_64/0',
+          },
+          body: reqPb,
+        )
+        .timeout(_apiTimeout);
     if (resp.statusCode != 200) {
       throw _PlayPlayHttpError(
         resp.statusCode,
@@ -624,7 +624,7 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     throw StateError('playplay-invalid-key');
   }
 
-  Future<String> _resolveCdnUrl(
+  Future<List<String>> _resolveCdnUrls(
     String fileIdHex, {
     required String accessToken,
     required String clientToken,
@@ -632,15 +632,17 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
     final url =
         '$_spclientHost/storage-resolve/v2/files/audio/interactive/11/$fileIdHex'
         '?version=10000000&product=9&platform=39&alt=json';
-    final resp = await _client.get(
-      Uri.parse(url),
-      headers: {
-        'Authorization': 'Bearer $accessToken',
-        'client-token': clientToken,
-        'Accept': 'application/json',
-        'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent,
-      },
-    );
+    final resp = await _client
+        .get(
+          Uri.parse(url),
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            'client-token': clientToken,
+            'Accept': 'application/json',
+            'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent,
+          },
+        )
+        .timeout(_apiTimeout);
     if (resp.statusCode != 200) {
       throw _PlayPlayHttpError(
         resp.statusCode,
@@ -648,11 +650,67 @@ class PlayPlayTrackAudioSource implements TrackAudioSource, AudioCacheStore {
       );
     }
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
-    final urls = data['cdnurl'] as List<dynamic>?;
-    if (urls == null || urls.isEmpty) {
+    final rawUrls = data['cdnurl'] as List<dynamic>?;
+    final urls = [
+      if (rawUrls != null)
+        for (final entry in rawUrls)
+          if (entry is String && entry.isNotEmpty) entry,
+    ];
+    if (urls.isEmpty) {
       throw StateError('storage-resolve returned no cdnurl');
     }
-    return urls.first as String;
+    return urls;
+  }
+
+  Future<Uint8List> _downloadEncryptedOgg(List<String> cdnUrls) async {
+    Object? lastErr;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final url = cdnUrls[attempt % cdnUrls.length];
+      try {
+        final resp = await _client
+            .get(
+              Uri.parse(url),
+              headers: {
+                'User-Agent': PlayPlayDesktopAuthService.desktopUserAgent,
+              },
+            )
+            .timeout(_cdnTimeout);
+        if (resp.statusCode == 200) {
+          return resp.bodyBytes;
+        }
+        final retryable = resp.statusCode == 429 || resp.statusCode >= 500;
+        final err = TrackPlaybackException(
+          TrackPlaybackFailure.network,
+          'CDN 下载失败: HTTP ${resp.statusCode}',
+        );
+        lastErr = err;
+        if (!retryable || attempt >= 2) {
+          throw err;
+        }
+      } on TrackPlaybackException {
+        rethrow;
+      } on SocketException catch (e) {
+        lastErr = e;
+        if (attempt >= 2) rethrow;
+      } on TimeoutException catch (e) {
+        lastErr = e;
+        if (attempt >= 2) rethrow;
+      } on http.ClientException catch (e) {
+        lastErr = e;
+        if (attempt >= 2) rethrow;
+      } on HttpException catch (e) {
+        lastErr = e;
+        if (attempt >= 2) rethrow;
+      }
+      if (_cdnRetryDelay > Duration.zero) {
+        await Future<void>.delayed(_cdnRetryDelay * (attempt + 1));
+      }
+    }
+    throw lastErr ??
+        const TrackPlaybackException(
+          TrackPlaybackFailure.network,
+          'CDN 下载失败',
+        );
   }
 
   // Minimal Protobuf helpers

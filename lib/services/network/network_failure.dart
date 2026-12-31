@@ -18,6 +18,7 @@ bool isConnectionFailure(Object? error) {
         _connectionMessage(error.message);
   }
   if (error is SocketException || error is TimeoutException) return true;
+  if (error is HttpException) return _connectionMessage(error.message);
   // IOClient preserves SocketException on native platforms. Other adapters and
   // native media engines sometimes only preserve the error message.
   if (error is http.ClientException) return _connectionMessage(error.message);
@@ -42,13 +43,33 @@ bool _connectionMessage(String message) {
     'connection refused',
     'connection reset',
     'connection closed',
+    'connection abort',
     'connection timed out',
     'connection timeout',
+    'read timed out',
+    'timed out',
+    'timeoutexception',
+    'broken pipe',
+    'eofexception',
+    'unexpected end of stream',
+    'handshakeexception',
+    'sslhandshakeexception',
+    'tlsexception',
+    'error_code_io_',
+    'httpdatasourceexception',
     'err_internet_disconnected',
     'err_network_changed',
     'err_name_not_resolved',
     'unknownhostexception',
     'sockettimeoutexception',
     'connectexception',
+    'drm 反代 http 5',
+    'http 502',
+    'http 503',
+    'http 504',
+    '流式下载等待超时',
+    '流式下载失败',
+    '分段响应提前结束',
+    '下载意外中断',
   ].any(text.contains);
 }
