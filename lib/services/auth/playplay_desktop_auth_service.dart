@@ -311,12 +311,19 @@ class PlayPlayDesktopAuthService {
     String? nonce;
 
     for (var attempt = 0; attempt < 2; attempt++) {
-      final dpop = _dpopSigner(
-        pem,
-        'POST',
-        tokenUrl,
-        nonce: nonce,
-      );
+      final String dpop;
+      try {
+        dpop = _dpopSigner(
+          pem,
+          'POST',
+          tokenUrl,
+          nonce: nonce,
+        );
+      } catch (e) {
+        await clearCredentials();
+        lastAuthError = e.toString();
+        rethrow;
+      }
       final resp = await _client.post(
         Uri.parse(tokenUrl),
         headers: {

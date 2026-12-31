@@ -243,4 +243,49 @@ void main() {
   test('AppInfo releaseTag is non-empty', () {
     expect(AppInfo.releaseTag, isNotEmpty);
   });
+
+  test('AuthSessionStore base64-encodes PEM without newlines and reads legacy raw PEM', () async {
+    final kv = MemoryKeyValueStore();
+    final store = AuthSessionStore(kv);
+    const pem = '-----BEGIN PRIVATE KEY-----\nABC123\n-----END PRIVATE KEY-----\n';
+
+    await store.setPlayPlayCredentials(
+      refreshToken: 'rt_b64',
+      dpopPem: pem,
+      accessToken: 'at_b64',
+      accessExpiryMs: 123456,
+    );
+
+    final rawStored = kv.getString('sp_playplay_dpop_pem')!;
+    expect(rawStored.startsWith('b64:'), isTrue);
+    expect(rawStored.contains('\n'), isFalse);
+    expect(store.playPlayDpopPem, pem);
+
+    // Backward compatibility with legacy unencoded PEM strings.
+    await kv.setString('sp_playplay_dpop_pem', pem);
+    expect(store.playPlayDpopPem, pem);
+  });
+
+  test('PlayPlayDesktopAuthService clears credentials when DPoP signing fails', () async {
+    final store = await seededAuthStore(accessExpiryMs: 0);
+    final auth = PlayPlayDesktopAuthService(
+      store,
+      MockClient((_) async => http.Response('{}', 200)),
+      (pem, htm, htu, {nonce}) =>
+          throw StateError('playplay_make_dpop_jwt failed (rc=-3)'),
+    );
+    var notifications = 0;
+    auth.credentialsVersion.addListener(() => notifications++);
+
+    expect(auth.hasDesktopCredentials, isTrue);
+    await expectLater(
+      auth.ensureDesktopAccessToken(),
+      throwsA(
+        predicate((e) => e.toString().contains('playplay_make_dpop_jwt failed')),
+      ),
+    );
+    expect(auth.hasDesktopCredentials, isFalse);
+    expect(auth.lastAuthError, contains('rc=-3'));
+    expect(notifications, 1);
+  });
 }

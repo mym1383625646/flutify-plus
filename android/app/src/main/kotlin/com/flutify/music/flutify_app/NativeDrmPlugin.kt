@@ -216,8 +216,12 @@ class NativeDrmPlugin(
         }
         val p = ExoPlayer.Builder(appContext, renderers)
             .setMediaSourceFactory(
-                HlsMediaSource.Factory(DefaultHttpDataSource.Factory())
-                    .setDrmSessionManagerProvider { drmManager }
+                HlsMediaSource.Factory(
+                    DefaultHttpDataSource.Factory()
+                        .setConnectTimeoutMs(15_000)
+                        .setReadTimeoutMs(35_000)
+                        .setAllowCrossProtocolRedirects(true)
+                ).setDrmSessionManagerProvider { drmManager }
             )
             // USAGE_MEDIA lets the system manage audio focus; audio-only
             // playback, so no screen wake lock

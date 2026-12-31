@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,7 @@ class AuthSessionStore {
 
   static const String _keyPlayPlayRefreshToken = 'sp_playplay_refresh_token';
   static const String _keyPlayPlayDpopPem = 'sp_playplay_dpop_pem';
+  static const String _pemBase64Prefix = 'b64:';
   static const String _keyPlayPlayAccessToken = 'sp_playplay_access_token';
   static const String _keyPlayPlayAccessExpiry = 'sp_playplay_access_expiry';
   static const String _keyPlayPlayClientToken = 'sp_playplay_client_token';
@@ -252,7 +254,15 @@ class AuthSessionStore {
 
   String get playPlayRefreshToken =>
       _prefs.getString(_keyPlayPlayRefreshToken) ?? '';
-  String get playPlayDpopPem => _prefs.getString(_keyPlayPlayDpopPem) ?? '';
+  String get playPlayDpopPem {
+    final raw = _prefs.getString(_keyPlayPlayDpopPem) ?? '';
+    if (!raw.startsWith(_pemBase64Prefix)) return raw;
+    try {
+      return utf8.decode(base64Decode(raw.substring(_pemBase64Prefix.length)));
+    } catch (_) {
+      return '';
+    }
+  }
   String get playPlayAccessToken =>
       _prefs.getString(_keyPlayPlayAccessToken) ?? '';
   int get playPlayAccessExpiry => _prefs.getInt(_keyPlayPlayAccessExpiry) ?? 0;
@@ -267,9 +277,13 @@ class AuthSessionStore {
     required String accessToken,
     required int accessExpiryMs,
   }) async {
+    // Base64-encode PEM to avoid raw newlines in Android SharedPreferences XML.
+    final storedPem = dpopPem.isEmpty
+        ? ''
+        : '$_pemBase64Prefix${base64Encode(utf8.encode(dpopPem))}';
     final results = await Future.wait([
       _prefs.setString(_keyPlayPlayRefreshToken, refreshToken),
-      _prefs.setString(_keyPlayPlayDpopPem, dpopPem),
+      _prefs.setString(_keyPlayPlayDpopPem, storedPem),
       _prefs.setString(_keyPlayPlayAccessToken, accessToken),
       _prefs.setInt(_keyPlayPlayAccessExpiry, accessExpiryMs),
     ]);

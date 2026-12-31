@@ -1,8 +1,8 @@
 use aes::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine as _};
 use p256::ecdsa::{signature::Signer, Signature, SigningKey};
 use p256::pkcs8::DecodePrivateKey;
-use serde::{Deserialize, Serialize};
+use p256::SecretKey;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{PlayPlayError, Result, SPOTIFY_AUDIO_IV, SPOTIFY_CLIENT_ID};
@@ -21,7 +21,7 @@ pub fn decrypt_aes128_ctr_range(audio_key: &[u8; 16], file_offset: u64, encrypte
     out
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PortableCredentials {
     #[serde(default = "default_client_id")]
     pub client_id: String,
@@ -33,10 +33,59 @@ fn default_client_id() -> String {
     SPOTIFY_CLIENT_ID.to_string()
 }
 
+/// Parses a P-256 signing key tolerating CRLF endings, stray whitespace, broken
+/// PEM line wrapping (e.g. Android SharedPreferences XML quirks), PKCS#8 DER,
+/// or SEC1 EC DER payloads.
+fn parse_p256_signing_key(raw: &str) -> Result<SigningKey> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(PlayPlayError::Crypto("empty P-256 PEM".into()));
+    }
+
+    let normalized = trimmed
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    if let Ok(key) = SigningKey::from_pkcs8_pem(&normalized) {
+        return Ok(key);
+    }
+
+    // Fallback: strip PEM boundary lines + whitespace and decode raw DER.
+    let mut b64 = String::with_capacity(normalized.len());
+    let mut stripped = normalized.as_str();
+    while let Some(start) = stripped.find("-----") {
+        let before = &stripped[..start];
+        b64.push_str(before);
+        let after_start = &stripped[start + 5..];
+        if let Some(end) = after_start.find("-----") {
+            stripped = &after_start[end + 5..];
+        } else {
+            stripped = "";
+            break;
+        }
+    }
+    b64.push_str(stripped);
+    let compact: String = b64.chars().filter(|c| !c.is_whitespace()).collect();
+    let der = STANDARD
+        .decode(compact.as_bytes())
+        .map_err(|e| PlayPlayError::Crypto(format!("invalid P-256 base64: {e}")))?;
+
+    if let Ok(key) = SigningKey::from_pkcs8_der(&der) {
+        return Ok(key);
+    }
+    SecretKey::from_sec1_der(&der)
+        .map(SigningKey::from)
+        .map_err(|e| PlayPlayError::Crypto(format!("invalid P-256 DER: {e}")))
+}
+
 /// Signs an RFC 9449 DPoP ES256 (P-256) JWT.
 pub fn make_dpop_jwt(pem: &str, htm: &str, htu: &str, nonce: Option<&str>) -> Result<String> {
-    let signing_key = SigningKey::from_pkcs8_pem(pem)
-        .map_err(|e| PlayPlayError::Crypto(format!("invalid P-256 PEM: {e}")))?;
+    let signing_key = parse_p256_signing_key(pem)?;
     let verifying_key = signing_key.verifying_key();
     let point = verifying_key.to_encoded_point(false);
     let x = point.x().ok_or_else(|| PlayPlayError::Crypto("missing EC x".into()))?;
@@ -75,4 +124,30 @@ pub fn make_dpop_jwt(pem: &str, htm: &str, htu: &str, nonce: Option<&str>) -> Re
     let sig: Signature = signing_key.sign(signing_input.as_bytes());
     let sig_b64 = URL_SAFE_NO_PAD.encode(sig.to_bytes());
     Ok(format!("{signing_input}.{sig_b64}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use p256::pkcs8::{EncodePrivateKey, LineEnding};
+    use rand_core::OsRng;
+
+    #[test]
+    fn make_dpop_jwt_accepts_standard_crlf_mangled_and_raw_b64_keys() {
+        let key = SigningKey::random(&mut OsRng);
+        let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
+        assert!(make_dpop_jwt(&pem, "POST", "https://accounts.spotify.com/api/token", None).is_ok());
+
+        let crlf_padded = pem.replace('\n', "  \r\n  ");
+        assert!(make_dpop_jwt(&crlf_padded, "POST", "https://accounts.spotify.com/api/token", None).is_ok());
+
+        let single_line = pem.replace('\n', " ");
+        assert!(make_dpop_jwt(&single_line, "POST", "https://accounts.spotify.com/api/token", None).is_ok());
+
+        let raw_b64: String = pem
+            .lines()
+            .filter(|l| !l.starts_with("-----"))
+            .collect();
+        assert!(make_dpop_jwt(&raw_b64, "POST", "https://accounts.spotify.com/api/token", None).is_ok());
+    }
 }
